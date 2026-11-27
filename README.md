@@ -4,7 +4,7 @@ Aplikasi web **GameEdu** (Web Guru, Layar Smartboard, dan Mobile Siswa DOLAN) un
 
 - **Dosen Pengampu**: Uli Rizki, M.Kom
 - **Mata Pelajaran / Konten**: Informatika (HTML, CSS, JavaScript, DOM, Event, CRUD, dan React)
-- **Live Preview (GitHub Pages)**: `https://<username-github>.github.io/GameEdu/` *(aktif setelah deploy ke branch `main`)*
+- **Live Preview (GitHub Pages)**: [https://zuhalaabdillah.github.io/GameEdu/](https://zuhalaabdillah.github.io/GameEdu/)
 
 ---
 
@@ -176,4 +176,4 @@ Repository ini sudah dilengkapi workflow otomatis di `.github/workflows/deploy.y
 3. Buka menu **Settings → Pages** pada repository GitHub Anda.
 4. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.
 5. Tunggu ~1 menit sampai workflow selesai, maka aplikasi langsung dapat dibuka secara online (sudah **HTTPS**, sehingga kamera scan QR di HP langsung aktif) di:
-   `https://<username-github>.github.io/GameEdu/`
+   [https://zuhalaabdillah.github.io/GameEdu/](https://zuhalaabdillah.github.io/GameEdu/)
