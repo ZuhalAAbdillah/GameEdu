@@ -1,0 +1,77 @@
+/* Token Desain Terpusat DOLAN · GameEdu (Kelompok ZB) */
+:root {
+  /* 1. Dashboard Guru (Light Mode — Outfit / Inter) */
+  --bg-luar: #dce6f5;
+  --bg-shell: #f4f7fc;
+  --bg-panel: #eaf0f9;
+  --bg-kartu: #ffffff;
+  --garis-panel: #d3dcec;
+  --garis-halus: #e4eaf6;
+
+  --teks-utama: #1b2340;
+  --teks-sekunder: #5b6683;
+
+  --aksen: #2f62e8;
+  --aksen-hover: #1d45b5;
+  --aksen-muda: #e6edff;
+  --aksen-garis: #9fb8ff;
+
+  --teal: #2ec4b6;
+  --teal-gelap: #053b35;
+  --mint-bg: #d5f5f1;
+  --mint-teks: #065e54;
+
+  --oranye-bg: #ffedd5;
+  --oranye-teks: #9a3b05;
+  --oranye-bar: #f97316;
+
+  --bahaya: #d93636;
+  --bahaya-muda: #fee2e2;
+
+  /* 2. Form Mandiri Guru (Layar 3 & 5) */
+  --form-bg: #f5f6fa;
+  --form-teks: #151833;
+  --form-muted: #4b5070;
+  --form-garis: #e3e5ee;
+  --form-input-garis: #d5d8e4;
+  --form-aksen: #4338ca;
+  --form-link: #3730a3;
+
+  /* 3. Arena Smartboard & Live Mobile (Dark Navy — Space Grotesk / Inter) */
+  --arena-bg: #0f1333;
+  --arena-card: #1b204b;
+  --arena-card-hover: #21275a;
+  --arena-input: #111536;
+  --arena-border: rgba(255, 255, 255, 0.09);
+  --arena-border-strong: rgba(255, 255, 255, 0.16);
+  --arena-teks: #ffffff;
+  --arena-sub: #94a3b8;
+  --arena-muted: #64748b;
+  --arena-cta: #f97316;
+  --arena-cta-hover: #ea580c;
+  --arena-cta-fg: #141008;
+  --arena-amber: #fdba74;
+  --arena-mint: #55e6c1;
+
+  /* 4. Rebut Sawah / Territory Grid (Deep Forest) */
+  --sawah-bg: #0f2b21;
+  --sawah-card: #153528;
+  --sawah-border: rgba(255, 255, 255, 0.11);
+  --sawah-sub: #94b8a9;
+  --sawah-kayu-luar: #5c3d28;
+  --sawah-kayu-dalam: #7a5438;
+  --sawah-padi: #68a347;
+  --sawah-air: #569087;
+  --sawah-tunas: #518c81;
+  --sawah-emas: #dfa23a;
+
+  /* 5. Warna 4 Tim & Opsi A–D (Konvensi Tetap) */
+  --tim-a-bg: #a5b4fc;
+  --tim-a-fg: #1e1b4b;
+  --tim-b-bg: #fdba74;
+  --tim-b-fg: #431407;
+  --tim-c-bg: #5eead4;
+  --tim-c-fg: #042f2e;
+  --tim-d-bg: #f9a8d4;
+  --tim-d-fg: #500724;
+}

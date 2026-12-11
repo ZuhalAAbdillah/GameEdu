@@ -1,4 +1,4 @@
-name: Deploy GameEdu ke GitHub Pages
+name: Deploy DOLAN Web ke GitHub Pages
 
 on:
   push:
@@ -17,6 +17,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,19 +28,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Install dependencies
         run: npm ci
-      - name: Uji fungsi murni, lint, dan build
+      - name: Lint dan build web
+        env:
+          VITE_PAKAI_DUMMY: 'true'
         run: |
-          node uji-soal.mjs
           npm run lint
           npm run build
+          cp dist/index.html dist/404.html
       - name: Upload artifact GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./web/dist
 
   deploy:
     environment:

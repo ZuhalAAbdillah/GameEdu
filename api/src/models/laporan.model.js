@@ -1,0 +1,148 @@
+import { pool } from '../config/db.js';
+
+export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {}) {
+  const [daftarKelas] = await pool.query(
+    'SELECT id, nama, tahun_ajaran, kode_gabung FROM kelas WHERE guru_id = ? ORDER BY id ASC',
+    [guruId]
+  );
+
+  const filterKelas = Number(kelasId) > 0;
+  const filterKuis = Number(kuisId) > 0;
+  const whereKelas = filterKelas ? 'AND sw.kelas_id = ?' : '';
+  const whereKuis = filterKuis ? 'AND s.kuis_id = ?' : '';
+  const wherePeriode =
+    periode === 'minggu'
+      ? 'AND j.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+      : periode === 'bulan'
+        ? 'AND j.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
+        : '';
+
+  const paramsJawab = [guruId];
+  if (filterKelas) paramsJawab.push(Number(kelasId));
+  if (filterKuis) paramsJawab.push(Number(kuisId));
+
+  const [bloomRows] = await pool.query(
+    `SELECT s.bloom,
+            ROUND(AVG(j.benar) * 100) AS persen_benar,
+            COUNT(*) AS jumlah_jawaban
+     FROM jawaban j
+     JOIN soal s   ON s.id = j.soal_id
+     JOIN siswa sw ON sw.id = j.siswa_id
+     JOIN kelas kl ON kl.id = sw.kelas_id
+     WHERE kl.guru_id = ? ${whereKelas} ${whereKuis} ${wherePeriode}
+     GROUP BY s.bloom
+     ORDER BY s.bloom`,
+    paramsJawab
+  );
+
+  const [miskonsepsiRows] = await pool.query(
+    `SELECT s.id, s.bloom, s.teks, s.pembahasan,
+            ROUND(AVG(j.benar) * 100) AS persen_benar,
+            SUM(CASE WHEN j.benar = FALSE AND j.yakin = 'yakin' THEN 1 ELSE 0 END) AS jumlah_yakin_salah,
+            COUNT(*) AS total_dijawab
+     FROM jawaban j
+     JOIN soal s   ON s.id = j.soal_id
+     JOIN siswa sw ON sw.id = j.siswa_id
+     JOIN kelas kl ON kl.id = sw.kelas_id
+     WHERE kl.guru_id = ? ${whereKelas} ${whereKuis} ${wherePeriode}
+     GROUP BY s.id
+     HAVING jumlah_yakin_salah > 0 OR persen_benar < 60
+     ORDER BY jumlah_yakin_salah DESC, persen_benar ASC`,
+    paramsJawab
+  );
+
+  const paramsSiswa = [guruId];
+  if (filterKelas) paramsSiswa.push(Number(kelasId));
+
+  const [siswaRows] = await pool.query(
+    `SELECT sw.id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir,
+            (SELECT COALESCE(SUM(ps.poin), 0) FROM peserta_sesi ps WHERE ps.siswa_id = sw.id) AS poin,
+            (SELECT COALESCE(ROUND(AVG(j.benar) * 100), 0) FROM jawaban j WHERE j.siswa_id = sw.id) AS akurasi,
+            (SELECT COUNT(*) FROM jawaban j WHERE j.siswa_id = sw.id) AS total_jawaban
+     FROM siswa sw
+     JOIN kelas kl ON kl.id = sw.kelas_id
+     WHERE kl.guru_id = ? ${whereKelas}
+     ORDER BY poin DESC`,
+    paramsSiswa
+  );
+
+  const paramsSesi = [guruId];
+  let whereSesi = '';
+  if (filterKelas) {
+    whereSesi += ' AND kelas_id = ?';
+    paramsSesi.push(Number(kelasId));
+  }
+  if (filterKuis) {
+    whereSesi += ' AND kuis_id = ?';
+    paramsSesi.push(Number(kuisId));
+  }
+
+  const [sesiRows] = await pool.query(
+    `SELECT id, nama, template, mode, kode_room, status, jadwal
+     FROM sesi
+     WHERE guru_id = ? ${whereSesi}
+     ORDER BY id DESC`,
+    paramsSesi
+  );
+
+  const levelSemua = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'];
+  const distribusiBloom = levelSemua.map((kode) => {
+    const cocok = bloomRows.find((b) => b.bloom === kode);
+    return {
+      kode,
+      jumlahSoal: 0,
+      jumlahJawaban: Number(cocok?.jumlah_jawaban) || 0,
+      persenBenar: Number(cocok?.persen_benar) || 0,
+    };
+  });
+
+  const peringkat = siswaRows.map((s) => ({
+    id: s.id,
+    nama: s.nama,
+    nis: s.nis,
+    timDefault: s.tim_default,
+    poin: Number(s.poin) || 0,
+    akurasi: Number(s.akurasi) || 0,
+    totalJawaban: Number(s.total_jawaban) || 0,
+    aktif: Boolean(s.login_terakhir) || Number(s.total_jawaban) > 0,
+  }));
+
+  const siswaAktif = peringkat.filter((s) => s.aktif).length;
+  const persenPartisipasi =
+    peringkat.length === 0 ? 0 : Math.round((siswaAktif / peringkat.length) * 100);
+
+  const rataAkurasi =
+    peringkat.length === 0
+      ? 0
+      : Math.round(
+          peringkat.reduce((acc, s) => acc + s.akurasi, 0) / peringkat.length
+        );
+
+  return {
+    daftarKelas: daftarKelas.map((k) => ({
+      id: k.id,
+      nama: k.nama,
+      tahunAjaran: k.tahun_ajaran,
+      kodeGabung: k.kode_gabung,
+    })),
+    totalSiswa: peringkat.length,
+    siswaAktif,
+    persenPartisipasi,
+    totalSesi: sesiRows.length,
+    sesiSelesai: sesiRows.filter((s) => s.status === 'selesai').length,
+    rataAkurasi,
+    distribusiBloom,
+    miskonsepsi: miskonsepsiRows.map((m) => ({
+      soal: {
+        id: m.id,
+        bloom: m.bloom,
+        teks: m.teks,
+        pembahasan: m.pembahasan ?? '',
+      },
+      persenBenar: Number(m.persen_benar) || 0,
+      jumlahYakinSalah: Number(m.jumlah_yakin_salah) || 0,
+    })),
+    peringkat,
+    riwayatSesi: sesiRows,
+  };
+}

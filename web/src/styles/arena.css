@@ -1,0 +1,1486 @@
+/* ==========================================================================
+   DOLAN · Arena Smartboard Stylesheet (Login, Beranda, Speed Clash, Rebut Sawah)
+   ========================================================================== */
+
+.arena-root {
+  min-height: 100vh;
+}
+
+/* ---------- Shared Dark Navy Shell (Layar 09, 10, 11) ---------- */
+.halaman-login,
+.sb-halaman {
+  min-height: 100vh;
+  background: var(--arena-bg);
+  color: var(--arena-teks);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  padding: 36px 40px 48px;
+}
+
+.login-kontainer,
+.sb-kontainer {
+  max-width: 1140px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ---------- Top Header Bar ---------- */
+.login-topbar,
+.sb-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.login-brand,
+.sb-speed-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #3b38c6;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(59, 56, 198, 0.35);
+}
+
+.login-brand-nama {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.login-topbar-kanan,
+.sb-topbar-kanan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.login-ruang,
+.sb-info-guru {
+  font-size: 13px;
+  color: var(--arena-sub);
+}
+
+/* ---------- Buttons (Arena Dark Navy) ---------- */
+.btn-sb-oranye,
+.btn-login-masuk {
+  border: 0;
+  background: var(--arena-cta);
+  color: var(--arena-cta-fg);
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 14.5px;
+  padding: 12px 22px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+  white-space: nowrap;
+}
+
+.btn-sb-oranye:hover:not(:disabled),
+.btn-login-masuk:hover:not(:disabled) {
+  background: var(--arena-cta-hover);
+  transform: translateY(-1px);
+}
+
+.btn-sb-oranye:disabled,
+.btn-login-masuk:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-sb-outline,
+.btn-sb-keluar,
+.btn-sb-kecil {
+  border: 1px solid var(--arena-border-strong);
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-sb-outline:hover,
+.btn-sb-keluar:hover,
+.btn-sb-kecil:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.btn-sb-outline {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+
+.btn-sb-penuh {
+  width: 100%;
+}
+
+/* ==========================================================================
+   LAYAR 09: LOGIN SMARTBOARD & GURU (/login, /arena)
+   ========================================================================== */
+
+.login-judul {
+  margin: 12px 0 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.login-grid {
+  display: grid;
+  grid-template-columns: 1.38fr 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.login-kartu {
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border);
+  border-radius: 18px;
+  padding: 32px;
+}
+
+.login-kartu-qr {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-height: 410px;
+}
+
+.login-qr-kotak {
+  background: #ffffff;
+  padding: 16px;
+  border-radius: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.login-qr-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-tag-saran {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fb923c;
+  margin-bottom: 6px;
+}
+
+.login-subjudul {
+  margin: 0 0 12px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.login-deskripsi {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--arena-sub);
+}
+
+.login-deskripsi strong {
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+.login-kode-baris {
+  margin-top: 24px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.login-kode-label {
+  font-size: 13px;
+  color: var(--arena-sub);
+}
+
+.login-kode-nilai {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 3.5px;
+  color: var(--arena-amber);
+}
+
+.login-rotasi {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--arena-muted);
+}
+
+.login-pairing-trigger {
+  margin-top: 14px;
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #a5b4fc;
+  cursor: pointer;
+}
+
+.login-pairing-trigger:hover {
+  color: #c7d2fe;
+  text-decoration: underline;
+}
+
+.login-pairing-form {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-pairing-baris {
+  display: flex;
+  gap: 8px;
+}
+
+.login-input-pairing {
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-family: 'Space Grotesk', monospace;
+}
+
+.login-kartu-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-form-judul {
+  margin: 0 0 20px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.login-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dolan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dolan-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--arena-sub);
+}
+
+.login-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--arena-input);
+  color: #ffffff;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.login-input::placeholder {
+  color: #5b6588;
+}
+
+.login-input:focus {
+  border-color: rgba(165, 180, 252, 0.65);
+  box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.16);
+}
+
+.login-pw-bungkus {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-pw-bungkus .login-input {
+  padding-right: 72px;
+}
+
+.btn-lihat-sandi {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-lihat-sandi:hover {
+  color: #ffffff;
+}
+
+.login-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--arena-sub);
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--arena-cta);
+  cursor: pointer;
+}
+
+.dolan-spacer {
+  flex: 1;
+  min-height: 12px;
+}
+
+.btn-login-masuk {
+  width: 100%;
+  height: 46px;
+  font-size: 15px;
+}
+
+.dolan-alert-error {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.login-footer-bantuan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  font-size: 12.5px;
+  color: var(--arena-muted);
+}
+
+.login-footer-tautan {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.login-footer-tautan a {
+  color: #a5b4fc;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.login-footer-tautan a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   LAYAR 10: BERANDA SMARTBOARD (/arena/beranda)
+   ========================================================================== */
+
+.sb-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sb-judul {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.sb-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--arena-sub);
+}
+
+.sb-beranda-grid {
+  display: grid;
+  grid-template-columns: 1.85fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.sb-kolom-sesi,
+.sb-kolom-kanan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sb-label-bagian {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.sb-kartu {
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+
+.sb-pesan-error {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+  font-size: 13.5px;
+}
+
+.sb-kartu-sesi {
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sb-kartu-sesi:hover {
+  border-color: var(--arena-border-strong);
+  background: var(--arena-card-hover);
+}
+
+.sb-badge-game {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.sb-badge-oranye {
+  background: var(--tim-b-bg);
+  color: var(--tim-b-fg);
+}
+
+.sb-badge-ungu {
+  background: var(--tim-a-bg);
+  color: var(--tim-a-fg);
+}
+
+.sb-badge-mint {
+  background: var(--tim-c-bg);
+  color: var(--tim-c-fg);
+}
+
+.sb-sesi-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sb-sesi-nama {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sb-sesi-detail {
+  font-size: 13px;
+  color: var(--arena-sub);
+  line-height: 1.45;
+}
+
+.sb-sesi-tombol-grup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.sb-kelas-kartu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sb-kelas-besar {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.sb-kelas-sub {
+  font-size: 13px;
+  color: var(--arena-sub);
+}
+
+.sb-kartu-riwayat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 220px;
+}
+
+.sb-riwayat-baris {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+}
+
+.sb-riwayat-baris:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.sb-riwayat-judul {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.sb-riwayat-waktu,
+.sb-riwayat-kosong {
+  color: var(--arena-sub);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+/* ==========================================================================
+   LAYAR 11: HOST VIEW SPEED CLASH (/arena/speed/:kodeRoom)
+   ========================================================================== */
+
+.sb-speed-brand-teks {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sb-speed-judul {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sb-speed-sub {
+  font-size: 13px;
+  color: var(--arena-sub);
+}
+
+.sb-nomor-soal {
+  font-size: 14px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.sb-kode-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border-strong);
+  border-radius: 10px;
+  padding: 7px 14px;
+}
+
+.sb-kode-label {
+  font-size: 11.5px;
+  color: var(--arena-sub);
+}
+
+.sb-kode-angka {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--arena-amber);
+}
+
+.sb-live-grid {
+  display: grid;
+  grid-template-columns: 1fr 310px;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.sb-live-kiri {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sb-kotak-soal {
+  flex: 1;
+  min-height: 360px;
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border);
+  border-radius: 18px;
+  padding: 36px 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+.sb-soal-besar {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+.sb-kotak-bahas {
+  background: rgba(85, 230, 193, 0.1);
+  border: 1px solid rgba(85, 230, 193, 0.35);
+  border-radius: 12px;
+  padding: 14px 16px;
+  color: #ccfbf1;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sb-bahas-teks {
+  margin: 6px 0 0;
+  color: #cbd5e1;
+}
+
+.sb-grid-opsi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sb-tile-opsi {
+  min-height: 76px;
+  border-radius: 13px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  transition: opacity 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.dolan-btn-a {
+  background: var(--tim-a-bg);
+  color: var(--tim-a-fg);
+}
+
+.dolan-btn-b {
+  background: var(--tim-b-bg);
+  color: var(--tim-b-fg);
+}
+
+.dolan-btn-c {
+  background: var(--tim-c-bg);
+  color: var(--tim-c-fg);
+}
+
+.dolan-btn-d {
+  background: var(--tim-d-bg);
+  color: var(--tim-d-fg);
+}
+
+.sb-tile-huruf {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(15, 19, 51, 0.14);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.sb-tile-teks {
+  flex: 1;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.sb-tile-benar {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--arena-mint);
+}
+
+.dolan-btn-redup {
+  opacity: 0.32;
+}
+
+.pratinjau-tanda-benar {
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 19, 51, 0.85);
+  color: #55e6c1;
+  white-space: nowrap;
+}
+
+.sb-isian-box {
+  background: var(--arena-card);
+  border: 1px dashed var(--arena-border-strong);
+  border-radius: 14px;
+  padding: 26px 24px;
+  text-align: center;
+}
+
+.sb-isian-label {
+  font-size: 12.5px;
+  color: var(--arena-sub);
+  margin-bottom: 6px;
+}
+
+.sb-isian-nilai {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--arena-mint);
+}
+
+.sb-isian-tunggu {
+  font-size: 15px;
+  color: #cbd5e1;
+}
+
+.sb-live-kanan {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sb-kartu-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 22px 20px;
+}
+
+.sb-angka-timer {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--arena-amber);
+  letter-spacing: -0.02em;
+  margin-top: 2px;
+}
+
+.sb-timer-unit {
+  font-size: 12px;
+  color: var(--arena-sub);
+}
+
+.dolan-timer-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  overflow: hidden;
+  margin: 10px 0 8px;
+}
+
+.dolan-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--arena-cta);
+  transition: width 0.35s linear;
+}
+
+.sb-status-jawab {
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.sb-status-jawab strong {
+  color: #ffffff;
+}
+
+.sb-kartu-rank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sb-rank-baris {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.sb-rank-no {
+  width: 18px;
+  font-size: 13px;
+  color: var(--arena-muted);
+  font-weight: 600;
+}
+
+.sb-rank-nama {
+  flex: 1;
+  color: #ffffff;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-rank-poin {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  color: var(--tim-a-bg);
+}
+
+.sb-award-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sb-award-baris {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sb-aksi-bawah {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sb-aksi-bawah .btn-sb-outline,
+.sb-aksi-bawah .btn-sb-oranye {
+  height: 44px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+
+.sb-podium-kartu {
+  background: var(--arena-card);
+  border: 1px solid var(--arena-border);
+  border-radius: 20px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.sb-podium-grid {
+  width: 100%;
+  max-width: 740px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 12px 0;
+}
+
+.sb-podium-slot {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--arena-border);
+  border-radius: 16px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sb-podium-juara1 {
+  background: rgba(253, 186, 116, 0.14);
+  border-color: rgba(253, 186, 116, 0.5);
+}
+
+.sb-podium-peringkat {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--arena-amber);
+}
+
+.sb-podium-nama {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sb-podium-poin {
+  font-size: 14px;
+  color: var(--arena-sub);
+}
+
+.sb-podium-aksi {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* ==========================================================================
+   LAYAR 12: REBUT SAWAH / TERRITORY GRID (/arena/sawah/:kodeRoom)
+   ========================================================================== */
+
+.sawah-halaman {
+  min-height: 100vh;
+  background: var(--sawah-bg);
+  color: #ffffff;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  padding: 28px 36px 40px;
+}
+
+.sawah-judul-baris {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sawah-judul {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sawah-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5eead4;
+  background: rgba(94, 234, 212, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+
+.sawah-sub {
+  font-size: 13px;
+  color: var(--sawah-sub);
+}
+
+.btn-sawah-kecil {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2f5ee;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-sawah-kecil:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.sawah-kode-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  background: #16382b;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 7px 14px;
+}
+
+.sawah-kode-angka {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--arena-amber);
+}
+
+.sawah-grid-utama {
+  display: grid;
+  grid-template-columns: minmax(420px, 510px) 1fr;
+  gap: 28px;
+  align-items: stretch;
+}
+
+/* Bingkai Kayu & Papan 5x5 */
+.sawah-papan-bingkai {
+  background: var(--sawah-kayu-dalam);
+  border: 5px solid var(--sawah-kayu-luar);
+  border-radius: 18px;
+  padding: 13px;
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.35),
+    0 14px 32px rgba(0, 0, 0, 0.38);
+}
+
+.sawah-papan {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  aspect-ratio: 1 / 1;
+}
+
+.sawah-sel {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: default;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 9px,
+    rgba(255, 255, 255, 0.08) 9px 10px
+  );
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.sawah-sel-padi {
+  background-color: var(--sawah-padi);
+  border-color: transparent;
+}
+
+.sawah-sel-air {
+  background-color: var(--sawah-air);
+}
+
+.sawah-sel-tunas {
+  background-color: var(--sawah-tunas);
+  border: 2px dashed rgba(240, 253, 249, 0.88);
+  cursor: pointer;
+}
+
+.sawah-sel-tunas:hover {
+  transform: scale(1.03);
+  filter: brightness(1.09);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.sawah-sel-emas {
+  background-color: var(--sawah-emas);
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 9px,
+    rgba(92, 61, 20, 0.12) 9px 10px
+  );
+  border-color: rgba(255, 244, 214, 0.38);
+}
+
+.sawah-sel-emas.sawah-sel-tunas {
+  border: 2px dashed #fff7db;
+  cursor: pointer;
+}
+
+.sawah-sel-dipilih {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 3px #ffffff, 0 8px 20px rgba(0, 0, 0, 0.4);
+  z-index: 2;
+}
+
+.sawah-bendera {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.sawah-nilai {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f0fdf4;
+  background: rgba(10, 35, 24, 0.72);
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+
+.sawah-nilai-emas {
+  background: transparent;
+  color: #362005;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Panel Kanan Rebut Sawah */
+.sawah-kanan {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sawah-kanan-atas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sawah-giliran,
+.sawah-kartu-menang {
+  border-radius: 16px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sawah-kartu-menang {
+  background: var(--tim-b-bg);
+  color: var(--tim-b-fg);
+}
+
+.sawah-giliran-label {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.sawah-giliran-nama {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.sawah-giliran-ket {
+  margin-top: 4px;
+  font-size: 12.5px;
+  opacity: 0.85;
+  line-height: 1.45;
+}
+
+.sawah-petunjuk {
+  background: var(--sawah-card);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  padding: 20px 22px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #d6ece3;
+}
+
+.sawah-petunjuk strong {
+  color: #ffffff;
+}
+
+.sawah-kartu-soal {
+  background: var(--sawah-card);
+  border: 1px solid rgba(94, 234, 212, 0.32);
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sawah-soal-kepala {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sawah-soal-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5eead4;
+}
+
+.sawah-soal-durasi {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--arena-amber);
+}
+
+.sawah-soal-teks {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: #ffffff;
+}
+
+.sawah-opsi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sawah-opsi-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  color: #e6f7f1;
+}
+
+.sawah-opsi-benar {
+  background: rgba(85, 230, 193, 0.16);
+  border-color: #55e6c1;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sawah-opsi-huruf {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.sawah-kunci-box {
+  background: rgba(85, 230, 193, 0.12);
+  border: 1px solid rgba(85, 230, 193, 0.3);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #d1fae5;
+  line-height: 1.45;
+}
+
+.sawah-aksi-baris {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-sawah-benar {
+  border: 0;
+  background: var(--arena-mint);
+  color: #042f2e;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.btn-sawah-benar:hover {
+  filter: brightness(1.06);
+}
+
+.btn-sawah-salah {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.btn-sawah-salah:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
+
+.sawah-klasemen {
+  background: var(--sawah-card);
+  border: 1px solid var(--sawah-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sawah-klasemen-baris {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.sawah-klasemen-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.sawah-klasemen-nama {
+  flex: 1;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.sawah-klasemen-poin {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--arena-amber);
+  min-width: 40px;
+  text-align: right;
+}
+
+/* ==========================================================================
+   RESPONSIF SMARTBOARD ARENA
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .halaman-login,
+  .sb-halaman,
+  .sawah-halaman {
+    padding: 24px 20px 36px;
+  }
+
+  .login-grid,
+  .sb-beranda-grid,
+  .sb-live-grid,
+  .sawah-grid-utama {
+    grid-template-columns: 1fr;
+  }
+
+  .login-kartu-qr {
+    min-height: 0;
+  }
+
+  .sawah-papan-bingkai {
+    max-width: 520px;
+    width: 100%;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-kartu-qr {
+    flex-direction: column;
+    text-align: center;
+    padding: 24px 20px;
+  }
+
+  .login-kode-baris,
+  .login-pairing-trigger {
+    justify-content: center;
+    align-self: center;
+  }
+
+  .sb-kartu-sesi {
+    flex-wrap: wrap;
+  }
+
+  .sb-sesi-tombol-grup {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .sb-grid-opsi,
+  .sawah-opsi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sb-kotak-soal {
+    padding: 24px 20px;
+    min-height: 220px;
+  }
+
+  .sb-soal-besar {
+    font-size: 24px;
+  }
+}
