@@ -16,7 +16,7 @@ async function lampirkanSoal(daftarKuis) {
 
   const [soalRows] = await pool.query(
     `SELECT id, kuis_id, tipe, teks, bloom, kesulitan, durasi_detik, pembahasan
-     FROM soal WHERE kuis_id IN (${placeholders}) ORDER BY id DESC`,
+     FROM soal WHERE kuis_id IN (${placeholders}) ORDER BY id ASC`,
     ids
   );
 

@@ -69,6 +69,10 @@ export default function SiswaMainPage() {
         .then((res) => {
           if (!aktif) return;
           setLive(res);
+          if (res?.state?.fase === 'menunggu') {
+            setHasilLokal(null);
+            setIsianTeks('');
+          }
           setMemuat(false);
           setError('');
         })
@@ -232,9 +236,9 @@ export default function SiswaMainPage() {
   const sisaDetik = Number(state.sisaDetik) || 0;
   const persenWaktu = durasiAwal > 0 ? Math.round((sisaDetik / durasiAwal) * 100) : 0;
 
-  // Cocokkan hasil jawaban untuk soalAktif saat ini
+  // Cocokkan hasil jawaban untuk soalAktif saat ini (abaikan hasil lama setelah host menekan Main ulang)
   const hasilUntukSoalIni =
-    hasilLokal?.soalId === soalAktif.id
+    hasilLokal?.soalId === soalAktif.id && (jawabanSaya || state.fase !== 'menunggu')
       ? hasilLokal
       : jawabanSaya
         ? {

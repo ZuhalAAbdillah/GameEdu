@@ -3,7 +3,11 @@ import jwt from 'jsonwebtoken';
 import * as Siswa from '../models/siswa.model.js';
 import * as Mobile from '../models/mobile.model.js';
 import { EVENTS } from '../realtime/events.js';
-import { siarkanKeRoom, siarkanSyncBySesiId } from '../realtime/index.js';
+import {
+  hitungProgressJawaban,
+  siarkanKeRoom,
+  siarkanSyncBySesiId,
+} from '../realtime/hub.js';
 
 const SECRET = () => process.env.JWT_SECRET || 'dolan-dev-secret';
 
@@ -41,7 +45,7 @@ export async function beranda(req, res) {
 }
 
 export async function gabungSesi(req, res) {
-  const kodeRoom = String(req.body?.kodeRoom ?? '').replace(/\D/g, '');
+  const kodeRoom = String(req.body?.kodeRoom ?? req.body?.kode_room ?? '').replace(/\D/g, '');
   if (kodeRoom.length !== 6) {
     return res.status(400).json({ data: null, pesan: 'Kode room harus 6 digit.' });
   }
@@ -79,7 +83,8 @@ export async function jawabSesi(req, res) {
   if (hasil?.error) {
     return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
   }
-  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.ANSWER_COUNT, { soalId: Number(soalId) });
+  const progress = await hitungProgressJawaban(req.params.sesiId, soalId);
+  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.ANSWER_COUNT, progress);
   return res.json({ data: hasil, pesan: 'Jawaban sesi dicatat.' });
 }
 
@@ -111,7 +116,10 @@ export async function voteSawah(req, res) {
   if (hasil?.error) {
     return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
   }
-  await siarkanSyncBySesiId(req.params.sesiId);
+  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.SAWAH_UPDATE, {
+    suaraPerHuruf: hasil.state?.suaraPerHuruf,
+    timGiliran: hasil.state?.timGiliran,
+  });
   return res.json({ data: hasil, pesan: 'Suara tim dicatat.' });
 }
 
@@ -134,10 +142,16 @@ export async function klaimSawah(req, res) {
   if (hasil?.error) {
     return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
   }
-  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.SAWAH_UPDATE, {
-    petak: hasil.papan,
-    timGiliran: hasil.state?.timGiliran,
-  });
+  if (hasil.state?.fase === 'selesai') {
+    await siarkanSyncBySesiId(req.params.sesiId, EVENTS.GAME_END, {
+      sesiId: Number(req.params.sesiId),
+    });
+  } else {
+    await siarkanSyncBySesiId(req.params.sesiId, EVENTS.SAWAH_UPDATE, {
+      petak: hasil.papan,
+      timGiliran: hasil.state?.timGiliran,
+    });
+  }
   return res.json({ data: hasil, pesan: 'Jawaban tim diproses.' });
 }
 
@@ -188,6 +202,8 @@ export async function hasilLatihan(req, res) {
 }
 
 export async function peringkat(req, res) {
-  const data = await Mobile.ambilPeringkatKelas(req.siswa.kelasId);
+  const periode = String(req.query?.periode ?? 'semua').toLowerCase();
+  const periodeValid = ['minggu', 'bulan', 'semua'].includes(periode) ? periode : 'semua';
+  const data = await Mobile.ambilPeringkatKelas(req.siswa.kelasId, periodeValid);
   res.json({ data, pesan: 'Peringkat kelas berhasil diambil.' });
 }

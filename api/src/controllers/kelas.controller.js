@@ -53,11 +53,14 @@ export async function tambahSiswaKelas(req, res) {
   if (!String(nama ?? '').trim() || !String(nis ?? '').trim()) {
     return res.status(400).json({ data: null, pesan: 'Nama dan NIM/NIS wajib diisi.' });
   }
+  if (timDefault && !['A', 'B', 'C', 'D'].includes(String(timDefault).toUpperCase())) {
+    return res.status(400).json({ data: null, pesan: 'Tim default harus A, B, C, atau D.' });
+  }
   const siswa = await Siswa.simpan({
     kelasId: kelas.id,
     nama: nama.trim(),
     nis: String(nis).trim(),
-    timDefault,
+    timDefault: timDefault ? String(timDefault).toUpperCase() : 'A',
   });
   return res.status(201).json({ data: siswa, pesan: 'Siswa ditambahkan.' });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { gabungSesiSiswa } from '../../services/api.js';
 
 function formatEnamDigit(nilai) {
@@ -7,10 +7,22 @@ function formatEnamDigit(nilai) {
   return d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
 }
 
+function ekstrakKodeRoomDariQr(mentah) {
+  const teks = String(mentah ?? '').trim();
+  const polaLabel = teks.match(/(?:kode|room)[=:\s/]+(\d{6})/i);
+  if (polaLabel) return polaLabel[1];
+  const polaAkhir = teks.match(/(\d{6})(?!.*\d)/);
+  if (polaAkhir) return polaAkhir[1];
+  return teks.replace(/\D/g, '').slice(0, 6);
+}
+
 export default function SiswaGabungPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { profilSiswa } = useOutletContext();
-  const [kodeRoom, setKodeRoom] = useState('');
+  const [kodeRoom, setKodeRoom] = useState(() =>
+    String(searchParams.get('kode') ?? '').replace(/\D/g, '').slice(0, 6)
+  );
   const [panggilan, setPanggilan] = useState(
     String(profilSiswa?.nama || '').split(' ')[0] || ''
   );
@@ -61,8 +73,7 @@ export default function SiswaGabungPage() {
           try {
             const hasil = await detector.detect(videoRef.current);
             if (hasil.length > 0) {
-              const mentah = String(hasil[0].rawValue || '');
-              const digit = mentah.replace(/\D/g, '').slice(0, 6);
+              const digit = ekstrakKodeRoomDariQr(hasil[0].rawValue);
               if (digit.length === 6) {
                 setKodeRoom(digit);
                 setPesanScan(`QR terbaca: kode room ${formatEnamDigit(digit)}`);

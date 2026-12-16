@@ -65,16 +65,27 @@ function buatKodeGabung(seed) {
 
 async function panggil(url, opsi = {}) {
   const token = localStorage.getItem(KUNCI.token);
-  const res = await fetch(`${BASE}/api${url}`, {
-    ...opsi,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(opsi.headers ?? {}),
-    },
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.pesan || 'Permintaan gagal');
+  let res;
+  try {
+    res = await fetch(`${BASE}/api${url}`, {
+      ...opsi,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(opsi.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error('Tidak dapat terhubung ke server API. Pastikan backend (port 3000) aktif.');
+  }
+  const teks = await res.text();
+  let json = {};
+  try {
+    json = teks ? JSON.parse(teks) : {};
+  } catch {
+    json = {};
+  }
+  if (!res.ok) throw new Error(json.pesan || `Permintaan gagal (${res.status})`);
   return json.data;
 }
 
@@ -546,22 +557,91 @@ export async function simpanPetakSawah(sesiId, payload) {
   return baru;
 }
 
+function nilaiPetakDummy(r, c) {
+  if (r === 2 && c === 2) return 500;
+  if (r >= 1 && r <= 3 && c >= 1 && c <= 3) return 300;
+  if (r === 2 || c === 2) return 200;
+  return 100;
+}
+
+function muatStateDummy(sesiId) {
+  const sesi = muat(KUNCI.sesi, dummySesi).find((s) => s.id === Number(sesiId));
+  const soalSemua = muat(KUNCI.soal, dummySoal);
+  const soalSesi = soalSemua.filter((s) => s.kuisId === sesi?.kuisId);
+  const daftar = soalSesi.length > 0 ? soalSesi : soalSemua;
+  const template = sesi?.template || 'speed_clash';
+  const kunci = `dolan_state_${sesiId}`;
+  const tersimpan = muat(kunci, null);
+  if (tersimpan && tersimpan.template === template) {
+    return { sesi, daftar, state: tersimpan, kunci };
+  }
+  const awal =
+    template === 'rebut_sawah'
+      ? {
+          sesiId: Number(sesiId),
+          template,
+          fase: sesi?.status === 'selesai' ? 'selesai' : 'pilih_petak',
+          timAktif: ['A', 'B'],
+          timGiliran: 'A',
+          ronde: 1,
+          totalRonde: 12,
+          petakTerpilih: null,
+          suaraPerHuruf: { A: 0, B: 0, C: 0, D: 0 },
+          totalSuara: 0,
+          durasiDetik: 35,
+          sisaDetik: 35,
+          hasilTerakhir: null,
+          versi: 1,
+        }
+      : {
+          sesiId: Number(sesiId),
+          template,
+          fase: sesi?.status === 'selesai' ? 'selesai' : 'menunggu',
+          indeksSoal: 0,
+          totalSoal: daftar.length,
+          soalAktifId: daftar[0]?.id ?? null,
+          durasiDetik: Number(daftar[0]?.durasiDetik) || 30,
+          sisaDetik: Number(daftar[0]?.durasiDetik) || 30,
+          jeda: false,
+          kunciTerbuka: false,
+          versi: 1,
+        };
+  simpan(kunci, awal);
+  return { sesi, daftar, state: awal, kunci };
+}
+
 export async function ambilStatusLiveSesi(sesiId) {
   if (!PAKAI_DUMMY) {
     return panggil(`/sesi/${sesiId}/status`);
   }
+  const { sesi, state } = muatStateDummy(sesiId);
   const siswa = muat(KUNCI.siswa, dummySiswa);
-  const papanObj = muat(`dolan_papan_${sesiId}`, null);
+  const papanObj = muat(`dolan_papan_${sesiId}`, { '0-0': 'A', '0-4': 'B' });
+  const papanRows = [];
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      papanRows.push({
+        baris: r,
+        kolom: c,
+        nilai: nilaiPetakDummy(r, c),
+        timPemilik: papanObj[`${r}-${c}`] ?? null,
+      });
+    }
+  }
   return {
+    sesi,
+    state,
     peserta: siswa.map((s) => ({
       id: s.id,
       nama: s.nama,
       nis: s.nis,
       tim: s.timDefault || 'A',
       poin: Number(s.poin) || 0,
+      tereliminasi: false,
     })),
     menjawabPerSoal: {},
-    papan: papanObj,
+    distribusiOpsi: {},
+    papan: papanRows,
   };
 }
 
@@ -586,6 +666,55 @@ export async function kirimAksiHostSesi(sesiId, payload) {
       body: JSON.stringify(payload),
     });
   }
+  const { daftar, state, kunci } = muatStateDummy(sesiId);
+  const aksi = payload?.aksi;
+  const st = { ...state, versi: (state.versi || 1) + 1 };
+  if (st.template === 'rebut_sawah') {
+    if (aksi === 'ganti_giliran') {
+      st.timGiliran = st.timGiliran === 'A' ? 'B' : 'A';
+      st.petakTerpilih = null;
+      st.fase = 'pilih_petak';
+    } else if (aksi === 'selesai') {
+      st.fase = 'selesai';
+    } else if (aksi === 'ulang') {
+      localStorage.removeItem(`dolan_papan_${sesiId}`);
+      localStorage.removeItem(kunci);
+      return ambilStatusLiveSesi(sesiId);
+    }
+  } else {
+    if (aksi === 'mulai') {
+      st.fase = 'soal';
+      st.indeksSoal = 0;
+      st.soalAktifId = daftar[0]?.id ?? null;
+      st.kunciTerbuka = false;
+      st.jeda = false;
+    } else if (aksi === 'jeda' && st.fase === 'soal') {
+      st.jeda = !st.jeda;
+    } else if (aksi === 'buka_jawaban') {
+      st.kunciTerbuka = !st.kunciTerbuka;
+      st.fase = st.kunciTerbuka ? 'kunci' : 'soal';
+    } else if (aksi === 'lanjut_soal') {
+      if (st.indeksSoal + 1 >= daftar.length) {
+        st.fase = 'selesai';
+        st.kunciTerbuka = true;
+      } else {
+        st.indeksSoal += 1;
+        st.soalAktifId = daftar[st.indeksSoal]?.id ?? null;
+        st.durasiDetik = Number(daftar[st.indeksSoal]?.durasiDetik) || 30;
+        st.sisaDetik = st.durasiDetik;
+        st.fase = 'soal';
+        st.kunciTerbuka = false;
+        st.jeda = false;
+      }
+    } else if (aksi === 'selesai') {
+      st.fase = 'selesai';
+      st.kunciTerbuka = true;
+    } else if (aksi === 'ulang') {
+      localStorage.removeItem(kunci);
+      return ambilStatusLiveSesi(sesiId);
+    }
+  }
+  simpan(kunci, st);
   return ambilStatusLiveSesi(sesiId);
 }
 
@@ -687,16 +816,27 @@ export async function ambilLaporanKelas(kelasId, { kuisId, periode } = {}) {
 
 async function panggilSiswa(url, opsi = {}) {
   const token = localStorage.getItem(KUNCI.tokenSiswa);
-  const res = await fetch(`${BASE}/api/mobile${url}`, {
-    ...opsi,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(opsi.headers ?? {}),
-    },
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.pesan || 'Permintaan siswa gagal');
+  let res;
+  try {
+    res = await fetch(`${BASE}/api/mobile${url}`, {
+      ...opsi,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(opsi.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error('Tidak dapat terhubung ke server API. Pastikan server aktif di Wi-Fi yang sama.');
+  }
+  const teks = await res.text();
+  let json = {};
+  try {
+    json = teks ? JSON.parse(teks) : {};
+  } catch {
+    json = {};
+  }
+  if (!res.ok) throw new Error(json.pesan || `Permintaan siswa gagal (${res.status})`);
   return json.data;
 }
 
@@ -798,12 +938,13 @@ export async function ambilBerandaSiswa() {
           kode_room: sesiCocok.kodeRoom,
           status: sesiCocok.status,
           kuis_judul: kuisSesi?.judul || sesiCocok.nama,
+          nama_guru: muat(KUNCI.guru, dummyGuru).nama,
         }
       : null,
     statistik: {
       totalPoin: Number(dataSiswa?.poin) || 0,
       akurasi: Number(dataSiswa?.akurasi) || 0,
-      totalLatihan: latihanStore.length || 2,
+      totalLatihan: latihanStore.length,
     },
     latihanTerakhir: latihanStore.slice(0, 3).map((l) => ({
       id: l.id,
@@ -1185,9 +1326,10 @@ export async function ambilHasilLatihanSiswa(percobaanId) {
   };
 }
 
-export async function ambilPeringkatSiswa() {
+export async function ambilPeringkatSiswa(periode = 'semua') {
   if (!PAKAI_DUMMY) {
-    return panggilSiswa('/peringkat');
+    const q = periode && periode !== 'semua' ? `?periode=${encodeURIComponent(periode)}` : '';
+    return panggilSiswa(`/peringkat${q}`);
   }
   const profil = ambilSesiSiswa();
   const siswaSemua = muat(KUNCI.siswa, dummySiswa).filter(

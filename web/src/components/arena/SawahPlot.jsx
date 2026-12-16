@@ -17,7 +17,7 @@ export default function SawahPlot({ sel, onPilih }) {
           ? { boxShadow: `inset 0 0 0 4px ${sel.pemilik.bg}` }
           : undefined
       }
-      aria-label={`Petak baris ${sel.r + 1} kolom ${sel.c + 1}, ${sel.nilai} poin`}
+      aria-label={`Petak baris ${sel.r + 1} kolom ${sel.c + 1}, ${sel.nilai} poin${sel.pemilik ? `, milik Tim ${sel.pemilik.nama}` : ''}`}
       onClick={() => {
         if (sel.interaktif && typeof onPilih === 'function') onPilih(sel.kunci);
       }}

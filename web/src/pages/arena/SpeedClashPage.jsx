@@ -20,6 +20,7 @@ export default function SpeedClashPage() {
 
   const [fase, setFase] = useState('menunggu');
   const [indeks, setIndeks] = useState(0);
+  const [soalAktifIdServer, setSoalAktifIdServer] = useState(null);
   const [sisaDetik, setSisaDetik] = useState(30);
   const [jeda, setJeda] = useState(false);
   const [jawabanTerbuka, setJawabanTerbuka] = useState(false);
@@ -40,6 +41,7 @@ export default function SpeedClashPage() {
     if (res.state) {
       setFase(res.state.fase || 'menunggu');
       setIndeks(Number(res.state.indeksSoal) || 0);
+      setSoalAktifIdServer(res.state.soalAktifId ?? null);
       setSisaDetik(Number(res.state.sisaDetik) || 0);
       setJeda(Boolean(res.state.jeda));
       setJawabanTerbuka(
@@ -68,7 +70,10 @@ export default function SpeedClashPage() {
     };
   }, [sesi?.id, sesi?.kodeRoom, kodeRoom, terapkanStatusServer]);
 
-  const soalAktif = soalSesi[indeks];
+  const soalAktif =
+    (soalAktifIdServer
+      ? soalSesi.find((s) => Number(s.id) === Number(soalAktifIdServer))
+      : null) ?? soalSesi[indeks];
   const durasiAwal = Number(soalAktif?.durasiDetik) || 30;
   const adalahTerakhir = indeks + 1 >= soalSesi.length;
   const tampilPodium = fase === 'selesai';

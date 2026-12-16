@@ -74,7 +74,16 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
         ? 'AND j2.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
         : '';
 
+  const subSesiKuis = filterKuis ? 'AND se.kuis_id = ?' : '';
+  const subSesiPeriode =
+    periode === 'minggu'
+      ? 'AND COALESCE(se.mulai_at, se.jadwal, se.selesai_at) >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+      : periode === 'bulan'
+        ? 'AND COALESCE(se.mulai_at, se.jadwal, se.selesai_at) >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
+        : '';
+
   const paramsSiswa = [];
+  if (filterKuis) paramsSiswa.push(Number(kuisId));
   if (filterKuis) paramsSiswa.push(Number(kuisId));
   if (filterKuis) paramsSiswa.push(Number(kuisId));
   paramsSiswa.push(guruId);
@@ -82,7 +91,10 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
 
   const [siswaRows] = await pool.query(
     `SELECT sw.id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir,
-            (SELECT COALESCE(SUM(ps.poin), 0) FROM peserta_sesi ps WHERE ps.siswa_id = sw.id) AS poin,
+            (SELECT COALESCE(SUM(ps.poin), 0)
+             FROM peserta_sesi ps
+             JOIN sesi se ON se.id = ps.sesi_id
+             WHERE ps.siswa_id = sw.id ${subSesiKuis} ${subSesiPeriode}) AS poin,
             (SELECT COALESCE(ROUND(AVG(j2.benar) * 100), 0)
              FROM jawaban j2
              JOIN soal s2 ON s2.id = j2.soal_id
@@ -94,7 +106,7 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
      FROM siswa sw
      JOIN kelas kl ON kl.id = sw.kelas_id
      WHERE kl.guru_id = ? ${whereKelas}
-     ORDER BY poin DESC`,
+     ORDER BY poin DESC, akurasi DESC`,
     paramsSiswa
   );
 
@@ -149,11 +161,12 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
   const persenPartisipasi =
     peringkat.length === 0 ? 0 : Math.round((siswaAktif / peringkat.length) * 100);
 
+  const siswaBerjawab = peringkat.filter((s) => s.totalJawaban > 0);
   const rataAkurasi =
-    peringkat.length === 0
+    siswaBerjawab.length === 0
       ? 0
       : Math.round(
-        peringkat.reduce((acc, s) => acc + s.akurasi, 0) / peringkat.length
+        siswaBerjawab.reduce((acc, s) => acc + s.akurasi, 0) / siswaBerjawab.length
       );
 
   return {

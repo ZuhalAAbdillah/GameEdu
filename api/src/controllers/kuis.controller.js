@@ -1,5 +1,7 @@
 import * as Kuis from '../models/kuis.model.js';
 
+const STATUS_VALID = ['draf', 'siap'];
+
 export async function ambilDaftar(req, res) {
   const data = await Kuis.ambilSemuaByGuru(req.guru.id);
   res.json({ data, pesan: 'Daftar kuis berhasil diambil.' });
@@ -18,6 +20,9 @@ export async function buat(req, res) {
   if (!String(judul ?? '').trim() || !String(bab ?? '').trim()) {
     return res.status(400).json({ data: null, pesan: 'Judul kuis dan bab wajib diisi.' });
   }
+  if (status && !STATUS_VALID.includes(status)) {
+    return res.status(400).json({ data: null, pesan: 'Status kuis harus draf atau siap.' });
+  }
   const kuis = await Kuis.simpan({
     guruId: req.guru.id,
     judul: judul.trim(),
@@ -30,7 +35,11 @@ export async function buat(req, res) {
 }
 
 export async function ubah(req, res) {
-  const kuis = await Kuis.ubah(req.params.id, req.guru.id, req.body ?? {});
+  const body = req.body ?? {};
+  if (body.status && !STATUS_VALID.includes(body.status)) {
+    return res.status(400).json({ data: null, pesan: 'Status kuis harus draf atau siap.' });
+  }
+  const kuis = await Kuis.ubah(req.params.id, req.guru.id, body);
   if (!kuis) {
     return res.status(404).json({ data: null, pesan: 'Kuis tidak ditemukan.' });
   }

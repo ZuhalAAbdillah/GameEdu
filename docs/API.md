@@ -26,7 +26,7 @@ Dokumen ini menjadi kontrak resmi antara **Backend API (`api/`)**, **Frontend We
 
 ### `GET /api/health`
 Cek status server API.
-- **200**: `{ "data": { "status": "ok" }, "pesan": "API DOLAN aktif." }`
+- **200**: `{ "data": { "status": "ok", "realtime": true }, "pesan": "API DOLAN aktif." }`
 
 ### Autentikasi, Profil & Smartboard
 | Method | Endpoint | Body / Keterangan | Status |
@@ -72,8 +72,8 @@ Cek status server API.
 | `DELETE` | `/api/sesi/:id` | Hapus sesi | `200` / `404` |
 | `GET` | `/api/sesi/:id/papan` | Ambil kondisi papan 5×5 (`petak_sawah`) untuk sesi `rebut_sawah` | `200` / `404` |
 | `PUT` | `/api/sesi/:id/papan` | Simpan klaim petak `{ "baris": 0..4, "kolom": 0..4, "timPemilik": "A"\|"B"\|"C"\|"D" }` atau reset papan `{ "reset": true }` | `200` / `400` / `404` |
-| `GET` | `/api/sesi/:id/status` | Status live sesi untuk Smartboard: `state` gameEngine, daftar `peserta` (`peserta_sesi`), `menjawabPerSoal`, dan `papan` | `200` / `404` |
-| `POST` | `/api/sesi/:id/aksi` | Kontrol host Smartboard (`aksi`: `mulai` \| `jeda` \| `buka_jawaban` \| `lanjut_soal` \| `selesai` \| `ulang` \| `pilih_petak` \| `selesaikan_petak` \| `ganti_giliran`) | `200` / `400` / `404` |
+| `GET` | `/api/sesi/:id/status` | Status live sesi untuk Smartboard: `state` gameEngine (termasuk `timAktif`, `fase`, `hasilTerakhir`), daftar `peserta` (`peserta_sesi`), `menjawabPerSoal`, `distribusiOpsi` (`A/B/C/D`, `benar`, `salah`), dan `papan` | `200` / `404` |
+| `POST` | `/api/sesi/:id/aksi` | Kontrol host Smartboard (`aksi`: `mulai` \| `jeda` \| `buka_jawaban` \| `lanjut_soal` \| `selesai` \| `ulang` \| `ganti_giliran`) | `200` / `400` / `404` |
 | `POST` | `/api/sesi/:id/poin` | `{ "siswaId", "tambahan": 100 }` → menambah poin langsung ke `peserta_sesi` | `200` / `400` / `404` |
 | `GET` | `/api/laporan/kelas/:id?kuisId=&periode=` | Rekap akurasi per level Bloom (`C1`–`C6`), `siswaAktif`, `persenPartisipasi`, peringkat siswa, dan soal sulit/miskonsepsi (`persenBenar` + `jumlahYakinSalah`). Gunakan `:id = 0` untuk semua kelas; `periode`: `semester` \| `bulan` \| `minggu` | `200` |
 
@@ -161,5 +161,6 @@ Mengembalikan papan peringkat siswa dan agregasi poin tim (A–D) di kelas siswa
 
 ## Riwayat Perubahan
 
+- **v1.2.0** — Pembaruan game real 100%: *Speed Clash* dimulai dari lobby `menunggu`, auto-reveal saat timer habis atau semua peserta menjawab, serta statistik `distribusiOpsi` nyata; *Rebut Sawah* mulai dari papan awal adil (1 petak sudut per tim aktif), giliran tim aktif dinamis, anti-deadlock, soal tidak berulang, dan auto-timeout suara mayoritas; filter `periode` (`minggu` / `bulan` / `semua`) pada `GET /api/mobile/peringkat`; penguatan 9 `CHECK` constraint ERD di MySQL & verifikasi kepemilikan room pada Socket.io `room:join`.
 - **v1.1.0** — Penambahan endpoint profil guru (`PUT /api/auth/profil`), manajemen smartboard (`GET/POST/DELETE /api/auth/smartboard`), persistensi papan 5×5 Rebut Sawah (`GET/PUT /api/sesi/:id/papan`), filter laporan (`kuisId`, `periode`), serta perluasan respons `gabungSesi` & `hasilLatihan` untuk 11 layar Mobile Siswa.
 - **v1.0.0** — Rilis awal seluruh endpoint Web Guru dan Mobile API selaras dengan ERD 12 tabel DOLAN.

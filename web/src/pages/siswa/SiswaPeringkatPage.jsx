@@ -13,6 +13,13 @@ function inisial(nama) {
     .slice(0, 2);
 }
 
+function namaPanggilan(nama) {
+  const bagian = String(nama || 'Siswa').trim().split(' ');
+  return bagian.length > 1 && bagian[0].toLowerCase() === 'muhammad'
+    ? bagian[1]
+    : bagian[0];
+}
+
 export default function SiswaPeringkatPage() {
   const { profilSiswa } = useOutletContext();
   const [tab, setTab] = useState('siswa');
@@ -23,9 +30,12 @@ export default function SiswaPeringkatPage() {
 
   useEffect(() => {
     let aktif = true;
-    ambilPeringkatSiswa()
+    ambilPeringkatSiswa(periode)
       .then((res) => {
-        if (aktif && res) setData(res);
+        if (aktif && res) {
+          setData(res);
+          setError('');
+        }
       })
       .catch((err) => {
         if (aktif) setError(err.message || 'Gagal memuat peringkat kelas.');
@@ -36,7 +46,7 @@ export default function SiswaPeringkatPage() {
     return () => {
       aktif = false;
     };
-  }, []);
+  }, [periode]);
 
   const daftarSiswa = data.siswa ?? [];
   const daftarTim = (data.tim ?? []).map((item) => {
@@ -55,7 +65,7 @@ export default function SiswaPeringkatPage() {
     tab === 'siswa'
       ? daftarSiswa.map((s) => ({
           id: s.id,
-          nama: s.id === profilSiswa.id ? `${s.nama.split(' ')[0]} (kamu)` : s.nama,
+          nama: s.id === profilSiswa.id ? `${namaPanggilan(s.nama)} (kamu)` : s.nama,
           inisial: inisial(s.nama),
           poin: Number(s.poin) || 0,
         }))
@@ -107,7 +117,10 @@ export default function SiswaPeringkatPage() {
                 ? 'm-pill-filter m-pill-filter-aktif'
                 : 'm-pill-filter'
             }
-            onClick={() => setPeriode('minggu')}
+            onClick={() => {
+              setMemuat(true);
+              setPeriode('minggu');
+            }}
           >
             Minggu ini
           </button>
@@ -118,9 +131,26 @@ export default function SiswaPeringkatPage() {
                 ? 'm-pill-filter m-pill-filter-aktif'
                 : 'm-pill-filter'
             }
-            onClick={() => setPeriode('bulan')}
+            onClick={() => {
+              setMemuat(true);
+              setPeriode('bulan');
+            }}
           >
             Bulan ini
+          </button>
+          <button
+            type="button"
+            className={
+              periode === 'semua'
+                ? 'm-pill-filter m-pill-filter-aktif'
+                : 'm-pill-filter'
+            }
+            onClick={() => {
+              setMemuat(true);
+              setPeriode('semua');
+            }}
+          >
+            Semua
           </button>
         </div>
 

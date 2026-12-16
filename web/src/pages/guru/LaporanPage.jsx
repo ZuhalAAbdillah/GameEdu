@@ -90,7 +90,12 @@ export default function LaporanPage() {
       ? 'Semua kelas'
       : laporan.daftarKelas.find((k) => k.id === Number(kelasId))?.nama ?? 'Informatika';
 
-  const limaBloom = laporan.distribusiBloom.slice(0, 5);
+  const adaC6 = laporan.distribusiBloom.some(
+    (b) => b.kode === 'C6' && (b.jumlahSoal > 0 || b.jumlahJawaban > 0)
+  );
+  const limaBloom = adaC6
+    ? laporan.distribusiBloom
+    : laporan.distribusiBloom.slice(0, 5);
   const hotsList = laporan.distribusiBloom.filter(
     (b) => (b.kode === 'C4' || b.kode === 'C5' || b.kode === 'C6') && b.jumlahJawaban > 0
   );
@@ -123,7 +128,7 @@ export default function LaporanPage() {
       '',
       '=== AKURASI PER LEVEL BLOOM ===',
       'Level,Jumlah Jawaban,Persen Benar (%)',
-      ...limaBloom.map((b) => `${b.kode},${b.jumlahJawaban},${b.persenBenar}`),
+      ...laporan.distribusiBloom.map((b) => `${b.kode},${b.jumlahJawaban},${b.persenBenar}`),
       '',
       '=== CAPAIAN SISWA ===',
       'Nama,NIM/NIS,Poin,Akurasi (%)',
@@ -262,7 +267,7 @@ export default function LaporanPage() {
                 : 'stat-nilai stat-nilai-oranye'
             }
           >
-            {laporan.rataAkurasi >= 70 ? 'Di atas target 70' : 'Perlu penguatan'}
+            {laporan.rataAkurasi >= 70 ? 'Mencapai target 70' : 'Perlu penguatan'}
           </div>
         </div>
         <div className="kartu-ringkas">
@@ -358,7 +363,12 @@ export default function LaporanPage() {
                         : 'Pantau konsistensi soal HOTS'}
                     </div>
                   </div>
-                  <div className="skor-merah">
+                  <div
+                    className={
+                      s.akurasi >= 70 ? 'stat-nilai stat-nilai-mint' : 'skor-merah'
+                    }
+                    style={{ fontWeight: 700, fontSize: 16 }}
+                  >
                     {s.akurasi > 0 ? `${s.akurasi}` : '—'}
                   </div>
                 </div>

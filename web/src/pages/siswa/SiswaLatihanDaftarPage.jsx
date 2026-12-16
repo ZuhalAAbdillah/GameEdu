@@ -145,7 +145,9 @@ export default function SiswaLatihanDaftarPage() {
                   style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
                   onClick={() => navigate(`/siswa/latihan/${k.id}`)}
                 >
-                  <div className={kelasBadge}>B{idx + 1}</div>
+                  <div className={kelasBadge}>
+                    B{String(k.bab || '').match(/\d+/)?.[0] ?? idx + 1}
+                  </div>
                   <div className="m-item-info">
                     <div className="m-item-judul">{k.judul}</div>
                     <div className="m-item-meta">

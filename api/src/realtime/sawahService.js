@@ -1,6 +1,6 @@
 import { pool } from '../config/db.js';
 import { EVENTS } from './events.js';
-import { siarkanKeRoom } from './index.js';
+import { siarkanKeRoom } from './hub.js';
 import {
   ambilAtauBuatState,
   ambilSuaraMayoritas,

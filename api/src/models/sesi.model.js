@@ -178,6 +178,21 @@ export async function ubah(id, guruId, { nama, kuisId, kelasId, template, status
   const ada = await cariById(id, guruId);
   if (!ada) return null;
 
+  if (kuisId && Number(kuisId) !== ada.kuisId) {
+    const [cekKuis] = await pool.query(
+      'SELECT id FROM kuis WHERE id = ? AND guru_id = ? LIMIT 1',
+      [Number(kuisId), guruId]
+    );
+    if (!cekKuis[0]) return { error: 'Kuis tujuan tidak ditemukan.', status: 404 };
+  }
+  if (kelasId && Number(kelasId) !== ada.kelasId) {
+    const [cekKelas] = await pool.query(
+      'SELECT id FROM kelas WHERE id = ? AND guru_id = ? LIMIT 1',
+      [Number(kelasId), guruId]
+    );
+    if (!cekKelas[0]) return { error: 'Kelas tujuan tidak ditemukan.', status: 404 };
+  }
+
   const tplBaru = template ?? ada.template;
   const mulaiAt =
     status === 'berlangsung' && !ada.mulaiAt ? new Date() : ada.mulaiAt;
@@ -231,7 +246,11 @@ export async function hapus(id, guruId) {
     'DELETE FROM sesi WHERE id = ? AND guru_id = ?',
     [id, guruId]
   );
-  return res.affectedRows > 0;
+  if (res.affectedRows > 0) {
+    resetStateSesi(id);
+    return true;
+  }
+  return false;
 }
 
 export async function ambilPapanSawah(sesiId, guruId) {

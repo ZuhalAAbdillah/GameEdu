@@ -72,7 +72,7 @@ export async function simpan({
       for (const o of opsi) {
         await conn.query(
           'INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)',
-          [soalId, o.huruf, o.teks.trim(), Boolean(o.isKunci ?? o.kunci)]
+          [soalId, String(o.huruf ?? '').trim().toUpperCase(), o.teks.trim(), Boolean(o.isKunci ?? o.kunci)]
         );
       }
     }
@@ -126,7 +126,7 @@ export async function ubah(
       for (const o of opsi) {
         await conn.query(
           'INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)',
-          [id, o.huruf, o.teks.trim(), Boolean(o.isKunci ?? o.kunci)]
+          [id, String(o.huruf ?? '').trim().toUpperCase(), o.teks.trim(), Boolean(o.isKunci ?? o.kunci)]
         );
       }
     }

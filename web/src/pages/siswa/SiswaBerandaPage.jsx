@@ -143,12 +143,12 @@ export default function SiswaBerandaPage() {
           </div>
           <h1 className="m-hero-judul">
             {sesiAktif
-              ? `${sesiAktif.template === 'rebut_sawah' ? 'Rebut Sawah' : 'Speed Clash'}\n${sesiAktif.kuis_judul}`
+              ? `${sesiAktif.template === 'rebut_sawah' ? 'Rebut Sawah' : 'Speed Clash'} · ${sesiAktif.kuis_judul}`
               : 'Siap ikut arena kelas?'}
           </h1>
           <div className="m-hero-meta">
             {sesiAktif
-              ? `Uli Rizki, M.Kom · Kode room ${sesiAktif.kode_room}`
+              ? `${sesiAktif.nama_guru || 'Dosen Pengampu'} · Kode room ${sesiAktif.kode_room}`
               : 'Minta kode room 6 digit dari dosen di layar smartboard.'}
           </div>
           <button
@@ -197,22 +197,31 @@ export default function SiswaBerandaPage() {
 
         <section className="m-grid-kpi" aria-label="Ringkasan capaian siswa">
           <div className="m-kpi-card">
-            <span className="m-kpi-label">Poin minggu ini</span>
+            <span className="m-kpi-label">Total poin</span>
             <span className="m-kpi-angka">{stat.totalPoin}</span>
             <div className="m-kpi-bar">
               <div
                 className="m-kpi-bar-oranye"
-                style={{ width: `${Math.min(100, Math.max(20, stat.totalPoin / 10))}%` }}
+                style={{
+                  width: `${stat.totalPoin === 0 ? 0 : Math.min(100, Math.max(10, Math.round(stat.totalPoin / 10)))}%`,
+                }}
               />
             </div>
-            <span className="m-kpi-foot m-foot-oranye">Aktif</span>
+            <span className="m-kpi-foot m-foot-oranye">
+              {stat.totalPoin > 0 ? 'Aktif' : 'Belum bertanding'}
+            </span>
           </div>
 
           <div className="m-kpi-card">
             <span className="m-kpi-label">Peringkat kelas</span>
             <span className="m-kpi-angka">#{peringkatSaya.pos}</span>
             <div className="m-kpi-bar">
-              <div className="m-kpi-bar-mint" style={{ width: '82%' }} />
+              <div
+                className="m-kpi-bar-mint"
+                style={{
+                  width: `${Math.max(15, Math.round(((peringkatSaya.total - peringkatSaya.pos + 1) / Math.max(peringkatSaya.total, 1)) * 100))}%`,
+                }}
+              />
             </div>
             <span className="m-kpi-foot m-foot-mint">
               dari {peringkatSaya.total}
@@ -225,7 +234,7 @@ export default function SiswaBerandaPage() {
             <div className="m-kpi-bar">
               <div
                 className="m-kpi-bar-biru"
-                style={{ width: `${Math.max(12, stat.akurasi)}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, stat.akurasi))}%` }}
               />
             </div>
             <span className="m-kpi-foot m-foot-biru">

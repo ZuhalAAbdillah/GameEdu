@@ -65,9 +65,12 @@ export default function ArenaBerandaPage() {
     };
   }, []);
 
-  const sesiSiap = daftarSesi.filter((s) => s.status !== 'selesai');
-  const riwayat = daftarSesi.filter((s) => s.status === 'selesai');
   const kelasAktif = daftarKelas[indeksKelas] ?? daftarKelas[0];
+  const sesiKelas = kelasAktif
+    ? daftarSesi.filter((s) => Number(s.kelasId) === Number(kelasAktif.id))
+    : daftarSesi;
+  const sesiSiap = sesiKelas.filter((s) => s.status !== 'selesai');
+  const riwayat = sesiKelas.filter((s) => s.status === 'selesai');
 
   function jumlahSoalKuis(kuisId) {
     const cocok = daftarKuis.find((k) => k.id === kuisId);

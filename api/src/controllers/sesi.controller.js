@@ -1,6 +1,6 @@
 import * as Sesi from '../models/sesi.model.js';
 import { EVENTS } from '../realtime/events.js';
-import { siarkanKeRoom, siarkanSyncBySesiId } from '../realtime/index.js';
+import { siarkanKeRoom, siarkanSyncBySesiId } from '../realtime/hub.js';
 
 const TEMPLATE_VALID = ['speed_clash', 'rebut_sawah'];
 const MODE_VALID = ['latihan', 'arena'];
@@ -68,6 +68,9 @@ export async function ubah(req, res) {
   const sesi = await Sesi.ubah(req.params.id, req.guru.id, body);
   if (!sesi) {
     return res.status(404).json({ data: null, pesan: 'Sesi tidak ditemukan.' });
+  }
+  if (sesi.error) {
+    return res.status(sesi.status || 400).json({ data: null, pesan: sesi.error });
   }
   return res.json({ data: sesi, pesan: 'Sesi diperbarui.' });
 }

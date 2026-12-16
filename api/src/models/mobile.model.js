@@ -41,9 +41,11 @@ async function ambilSoalKuisSiswa(kuisId) {
 
 export async function ambilBerandaSiswa(siswaId, kelasId) {
   const [sesiAktif] = await pool.query(
-    `SELECT s.id, s.nama, s.template, s.mode, s.kode_room, s.status, k.judul AS kuis_judul
+    `SELECT s.id, s.nama, s.template, s.mode, s.kode_room, s.status,
+            k.judul AS kuis_judul, g.nama AS nama_guru
      FROM sesi s
      JOIN kuis k ON k.id = s.kuis_id
+     JOIN guru g ON g.id = s.guru_id
      WHERE s.kelas_id = ? AND s.status IN ('berlangsung', 'terjadwal')
      ORDER BY FIELD(s.status, 'berlangsung', 'terjadwal'), s.id DESC
      LIMIT 1`,
@@ -811,26 +813,49 @@ export async function hasilLatihan(latihanId, siswaId) {
   };
 }
 
-export async function ambilPeringkatKelas(kelasId) {
+export async function ambilPeringkatKelas(kelasId, periode = 'semua') {
+  const whereSesiPeriode =
+    periode === 'minggu'
+      ? 'AND COALESCE(s.mulai_at, s.jadwal, s.selesai_at) >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+      : periode === 'bulan'
+        ? 'AND COALESCE(s.mulai_at, s.jadwal, s.selesai_at) >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
+        : '';
+  const whereJawabPeriode =
+    periode === 'minggu'
+      ? 'AND j.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+      : periode === 'bulan'
+        ? 'AND j.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
+        : '';
+
   const [siswa] = await pool.query(
     `SELECT sw.id, sw.nama, sw.nis, sw.tim_default AS tim,
-            (SELECT COALESCE(SUM(ps.poin), 0) FROM peserta_sesi ps WHERE ps.siswa_id = sw.id) AS poin,
-            (SELECT COALESCE(ROUND(AVG(j.benar) * 100), 0) FROM jawaban j WHERE j.siswa_id = sw.id) AS akurasi
+            (SELECT COALESCE(SUM(ps.poin), 0)
+             FROM peserta_sesi ps
+             JOIN sesi s ON s.id = ps.sesi_id
+             WHERE ps.siswa_id = sw.id ${whereSesiPeriode}) AS poin,
+            (SELECT COALESCE(ROUND(AVG(j.benar) * 100), 0)
+             FROM jawaban j
+             WHERE j.siswa_id = sw.id ${whereJawabPeriode}) AS akurasi
      FROM siswa sw
      WHERE sw.kelas_id = ?
-     ORDER BY poin DESC, akurasi DESC`,
+     ORDER BY poin DESC, akurasi DESC, sw.nama ASC`,
     [kelasId]
   );
 
   const [tim] = await pool.query(
-    `SELECT sw.tim_default AS tim, COALESCE(SUM(ps.poin), 0) AS poin
+    `SELECT sw.tim_default AS tim,
+            COALESCE(SUM(CASE WHEN s.id IS NOT NULL THEN ps.poin ELSE 0 END), 0) AS poin
      FROM siswa sw
      LEFT JOIN peserta_sesi ps ON ps.siswa_id = sw.id
+     LEFT JOIN sesi s ON s.id = ps.sesi_id ${whereSesiPeriode}
      WHERE sw.kelas_id = ?
      GROUP BY sw.tim_default
-     ORDER BY poin DESC`,
+     ORDER BY poin DESC, sw.tim_default ASC`,
     [kelasId]
   );
 
-  return { siswa, tim };
+  return {
+    siswa: siswa.map((r) => ({ ...r, poin: Number(r.poin) || 0, akurasi: Number(r.akurasi) || 0 })),
+    tim: tim.map((r) => ({ tim: r.tim, poin: Number(r.poin) || 0 })),
+  };
 }

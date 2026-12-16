@@ -20,6 +20,7 @@ const PORT = Number(process.env.PORT) || 3000;
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || '*',
+    maxAge: 600,
   })
 );
 app.use(express.json());
@@ -46,6 +47,6 @@ app.use(errorHandler);
 const server = http.createServer(app);
 pasangRealtime(server);
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`API DOLAN (REST + Socket.io) berjalan di http://localhost:${PORT}`);
 });

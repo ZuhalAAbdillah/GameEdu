@@ -85,8 +85,8 @@ Buka di browser:
 - **Smartboard Arena**: `http://localhost:5173/arena`
 - **Aplikasi Mobile Siswa**: `http://localhost:5173/siswa`
 
-### 3. Lint & Build Produksi
+### 3. Lint, Pengujian Otomatis & Build Produksi
 ```powershell
-cd api; npm run lint
+cd api; npm run lint; npm test
 cd ..\web; npm run lint; npm run build
 ```

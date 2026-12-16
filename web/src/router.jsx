@@ -31,6 +31,10 @@ function WajibLoginGuru({ children }) {
   return ambilSesiGuru() ? children : <Navigate to="/login" replace />;
 }
 
+function WajibLoginArena({ children }) {
+  return ambilSesiGuru() ? children : <Navigate to="/arena" replace />;
+}
+
 export default function AppRouter() {
   return (
     <Routes>
@@ -75,9 +79,30 @@ export default function AppRouter() {
       {/* Layar 9–12: Smartboard Arena */}
       <Route path="/arena" element={<ArenaLayout />}>
         <Route index element={<ArenaLoginPage />} />
-        <Route path="beranda" element={<ArenaBerandaPage />} />
-        <Route path="speed/:kodeRoom" element={<SpeedClashPage />} />
-        <Route path="sawah/:kodeRoom" element={<RebutSawahPage />} />
+        <Route
+          path="beranda"
+          element={
+            <WajibLoginArena>
+              <ArenaBerandaPage />
+            </WajibLoginArena>
+          }
+        />
+        <Route
+          path="speed/:kodeRoom"
+          element={
+            <WajibLoginArena>
+              <SpeedClashPage />
+            </WajibLoginArena>
+          }
+        />
+        <Route
+          path="sawah/:kodeRoom"
+          element={
+            <WajibLoginArena>
+              <RebutSawahPage />
+            </WajibLoginArena>
+          }
+        />
       </Route>
 
       {/* Layar 13–23: Aplikasi Mobile Siswa */}
