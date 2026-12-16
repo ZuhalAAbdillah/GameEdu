@@ -42,6 +42,10 @@
           }
         },
         {
+          "name": "Ambil Kode Pairing Aktif",
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/pairing-aktif" }
+        },
+        {
           "name": "Pairing Smartboard",
           "request": {
             "method": "POST",
@@ -194,6 +198,44 @@
           }
         },
         {
+          "name": "Status Live Sesi (Smartboard)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenGuru}}" }],
+            "url": "{{baseUrl}}/sesi/1/status"
+          }
+        },
+        {
+          "name": "Aksi Host Smartboard (buka_jawaban / lanjut_soal / ulang)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenGuru}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aksi\": \"buka_jawaban\"\n}"
+            },
+            "url": "{{baseUrl}}/sesi/1/aksi"
+          }
+        },
+        {
+          "name": "Tambah Poin Peserta Sesi",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenGuru}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"siswaId\": 101,\n  \"tambahan\": 100\n}"
+            },
+            "url": "{{baseUrl}}/sesi/1/poin"
+          }
+        },
+        {
           "name": "Laporan Kelas (Bloom + Miskonsepsi)",
           "request": {
             "method": "GET",
@@ -251,6 +293,74 @@
               "raw": "{\n  \"kodeRoom\": \"482913\"\n}"
             },
             "url": "{{baseUrl}}/mobile/sesi/gabung"
+          }
+        },
+        {
+          "name": "Status Live Sesi Siswa (Sinkron Smartboard)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenSiswa}}" }],
+            "url": "{{baseUrl}}/mobile/sesi/1/state"
+          }
+        },
+        {
+          "name": "Jawab Soal Sesi Live (Speed Clash)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenSiswa}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"soalId\": 2,\n  \"opsiId\": 22,\n  \"waktuMs\": 6000\n}"
+            },
+            "url": "{{baseUrl}}/mobile/sesi/1/jawab"
+          }
+        },
+        {
+          "name": "Pilih Petak Rebut Sawah (Kapten Tim)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenSiswa}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baris\": 1,\n  \"kolom\": 1\n}"
+            },
+            "url": "{{baseUrl}}/mobile/sesi/2/sawah/pilih"
+          }
+        },
+        {
+          "name": "Voting Anggota Tim Rebut Sawah",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenSiswa}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"huruf\": \"C\"\n}"
+            },
+            "url": "{{baseUrl}}/mobile/sesi/2/sawah/vote"
+          }
+        },
+        {
+          "name": "Klaim Petak Rebut Sawah (Tim)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenSiswa}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baris\": 1,\n  \"kolom\": 1,\n  \"soalId\": 7,\n  \"opsiId\": 73,\n  \"waktuMs\": 9000\n}"
+            },
+            "url": "{{baseUrl}}/mobile/sesi/2/sawah/klaim"
           }
         },
         {

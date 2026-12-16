@@ -117,6 +117,14 @@ export async function loginGuru(email, sandi) {
   return guru;
 }
 
+export async function ambilPairingAktif() {
+  if (!PAKAI_DUMMY) {
+    return panggil('/auth/pairing-aktif');
+  }
+  const list = muat(KUNCI.smartboard, dummySmartboard);
+  return list[0] ?? { id: 1, nama: 'Smartboard Lab Informatika 1', kodePairing: dummyKodePairing[0] };
+}
+
 export async function pairingSmartboard(kodePairing) {
   if (!PAKAI_DUMMY) {
     const data = await panggil('/auth/pairing', {
@@ -538,6 +546,49 @@ export async function simpanPetakSawah(sesiId, payload) {
   return baru;
 }
 
+export async function ambilStatusLiveSesi(sesiId) {
+  if (!PAKAI_DUMMY) {
+    return panggil(`/sesi/${sesiId}/status`);
+  }
+  const siswa = muat(KUNCI.siswa, dummySiswa);
+  const papanObj = muat(`dolan_papan_${sesiId}`, null);
+  return {
+    peserta: siswa.map((s) => ({
+      id: s.id,
+      nama: s.nama,
+      nis: s.nis,
+      tim: s.timDefault || 'A',
+      poin: Number(s.poin) || 0,
+    })),
+    menjawabPerSoal: {},
+    papan: papanObj,
+  };
+}
+
+export async function tambahPoinPesertaSesi(sesiId, siswaId, tambahan = 100) {
+  if (!PAKAI_DUMMY) {
+    return panggil(`/sesi/${sesiId}/poin`, {
+      method: 'POST',
+      body: JSON.stringify({ siswaId, tambahan }),
+    });
+  }
+  const siswa = muat(KUNCI.siswa, dummySiswa).map((s) =>
+    s.id === Number(siswaId) ? { ...s, poin: (Number(s.poin) || 0) + Number(tambahan) } : s
+  );
+  simpan(KUNCI.siswa, siswa);
+  return ambilStatusLiveSesi(sesiId);
+}
+
+export async function kirimAksiHostSesi(sesiId, payload) {
+  if (!PAKAI_DUMMY) {
+    return panggil(`/sesi/${sesiId}/aksi`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  return ambilStatusLiveSesi(sesiId);
+}
+
 // --- Laporan Kelas (Bloom + Miskonsepsi yakin tapi salah) ---
 
 export async function ambilLaporanKelas(kelasId, { kuisId, periode } = {}) {
@@ -684,7 +735,8 @@ export async function masukSiswa(kodeKelas, nis) {
     const profil = {
       ...data.siswa,
       kodeKelas: data.siswa.kodeKelas || kode,
-      kelasNama: data.siswa.kelasNama || 'Informatika 2024',
+      kelasNama: data.siswa.kelasNama || data.siswa.kelas || 'Informatika 2024',
+      timDefault: data.siswa.timDefault || data.siswa.tim || 'A',
     };
     localStorage.setItem(KUNCI.tokenSiswa, data.token);
     simpan(KUNCI.profilSiswa, profil);
@@ -806,11 +858,165 @@ export async function gabungSesiSiswa(kodeRoom) {
       kuis_judul: kuis?.judul || sesi.nama,
     },
     tim: profil?.timDefault || 'A',
-    soal: soal.length > 0 ? soal : soalSemua.slice(0, 5),
+    poinSesi: 0,
+    soal: (soal.length > 0 ? soal : soalSemua.slice(0, 5)).map((s) => ({
+      id: s.id,
+      tipe: s.tipe,
+      teks: s.teks,
+      bloom: s.bloom,
+      kesulitan: s.kesulitan,
+      durasiDetik: s.durasiDetik,
+      opsi:
+        s.tipe === 'isian'
+          ? []
+          : (s.opsi ?? []).map((o, idx) => ({
+              id: o.id ?? s.id * 10 + idx + 1,
+              huruf: o.huruf,
+              teks: o.teks,
+            })),
+    })),
     papan: [],
   };
   simpanCacheRoomSiswa(hasil);
   return hasil;
+}
+
+export async function jawabSesiSiswa(sesiId, payload) {
+  if (!PAKAI_DUMMY) {
+    return panggilSiswa(`/sesi/${sesiId}/jawab`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  const soalSemua = muat(KUNCI.soal, dummySoal);
+  const soal = soalSemua.find((s) => s.id === Number(payload.soalId));
+  if (!soal) throw new Error('Soal tidak ditemukan.');
+
+  let benar = false;
+  let kunci = '';
+  if (soal.tipe === 'isian') {
+    kunci = soal.kunciIsian || '';
+    benar =
+      String(payload.isian ?? '').trim().toLowerCase() ===
+      kunci.trim().toLowerCase();
+  } else {
+    const opsiDenganId = (soal.opsi ?? []).map((o, idx) => ({
+      ...o,
+      id: o.id ?? soal.id * 10 + idx + 1,
+    }));
+    const dipilih = opsiDenganId.find((o) => o.id === Number(payload.opsiId));
+    const opsiKunci = opsiDenganId.find((o) => o.isKunci);
+    benar = Boolean(dipilih?.isKunci);
+    kunci = opsiKunci ? `${opsiKunci.huruf}. ${opsiKunci.teks}` : '';
+  }
+
+  const durasiMs = Math.max(1000, (Number(soal.durasiDetik) || 30) * 1000);
+  const waktu = Math.max(0, Math.min(durasiMs, Number(payload.waktuMs) || 0));
+  const poinTambahan = benar
+    ? 100 + Math.round(((durasiMs - waktu) / durasiMs) * 50)
+    : 0;
+  const cache = ambilCacheRoomSiswa();
+  const totalPoinSesi = (Number(cache?.poinSesi) || 0) + poinTambahan;
+  if (cache) simpanCacheRoomSiswa({ ...cache, poinSesi: totalPoinSesi });
+
+  return {
+    benar,
+    poinTambahan,
+    totalPoinSesi,
+    peringkat: 1,
+    kunci,
+    pembahasan: soal.pembahasan || '',
+  };
+}
+
+export async function klaimPetakSawahSiswa(sesiId, payload) {
+  if (!PAKAI_DUMMY) {
+    return panggilSiswa(`/sesi/${sesiId}/sawah/klaim`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  const hasil = await jawabSesiSiswa(sesiId, payload);
+  const r = Number(payload.baris);
+  const c = Number(payload.kolom);
+  const nilai =
+    r === 2 && c === 2
+      ? 500
+      : r >= 1 && r <= 3 && c >= 1 && c <= 3
+        ? 300
+        : r === 2 || c === 2
+          ? 200
+          : 100;
+  const profil = ambilSesiSiswa();
+  return {
+    benar: hasil.benar,
+    tim: profil?.timDefault || 'A',
+    nilai: hasil.benar ? nilai : 0,
+    kunci: hasil.kunci,
+    pembahasan: hasil.pembahasan,
+    papan: [],
+  };
+}
+
+export async function ambilStateSesiSiswa(sesiId) {
+  if (!PAKAI_DUMMY) {
+    return panggilSiswa(`/sesi/${sesiId}/state`);
+  }
+  const cache = ambilCacheRoomSiswa();
+  if (!cache) throw new Error('Sesi belum aktif.');
+  const soalAktif = cache.soal?.[0] ?? null;
+  return {
+    sesi: cache.sesi,
+    tim: cache.tim || 'A',
+    poinSesi: Number(cache.poinSesi) || 0,
+    tereliminasi: false,
+    peringkat: 1,
+    totalPeserta: 1,
+    state: {
+      sesiId: cache.sesi.id,
+      template: cache.sesi.template,
+      fase: cache.sesi.template === 'rebut_sawah' ? 'pilih_petak' : 'soal',
+      indeksSoal: 0,
+      totalSoal: cache.soal?.length || 0,
+      soalAktifId: soalAktif?.id ?? null,
+      durasiDetik: Number(soalAktif?.durasiDetik) || 30,
+      sisaDetik: Number(soalAktif?.durasiDetik) || 30,
+      jeda: false,
+      kunciTerbuka: false,
+      timGiliran: cache.tim || 'A',
+      ronde: 1,
+      totalRonde: 12,
+      petakTerpilih: null,
+      suaraPerHuruf: { A: 0, B: 0, C: 0, D: 0 },
+      hasilTerakhir: null,
+      versi: 1,
+    },
+    soalAktif,
+    jawabanSaya: null,
+    kunciTerbukaDetail: null,
+    papan: cache.papan ?? [],
+    peringkatTop5: [],
+  };
+}
+
+export async function pilihPetakSawahSiswa(sesiId, { baris, kolom }) {
+  if (!PAKAI_DUMMY) {
+    return panggilSiswa(`/sesi/${sesiId}/sawah/pilih`, {
+      method: 'POST',
+      body: JSON.stringify({ baris, kolom }),
+    });
+  }
+  return ambilStateSesiSiswa(sesiId);
+}
+
+export async function voteSawahSiswa(sesiId, huruf) {
+  if (!PAKAI_DUMMY) {
+    return panggilSiswa(`/sesi/${sesiId}/sawah/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ huruf }),
+    });
+  }
+  return { state: { suaraPerHuruf: { A: 0, B: 0, C: 0, D: 0, [huruf]: 1 } } };
 }
 
 export async function ambilDaftarLatihanSiswa() {

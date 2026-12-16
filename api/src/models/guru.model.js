@@ -101,3 +101,19 @@ export async function catatAktifSmartboard(smartboardId) {
     [smartboardId]
   );
 }
+
+export async function ambilSmartboardAktifPublik() {
+  const [rows] = await pool.query(
+    `SELECT id, nama, kode_pairing, terakhir_aktif
+     FROM smartboard
+     ORDER BY terakhir_aktif DESC, id ASC
+     LIMIT 1`
+  );
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].id,
+    nama: rows[0].nama,
+    kodePairing: rows[0].kode_pairing,
+    terakhirAktif: rows[0].terakhir_aktif,
+  };
+}

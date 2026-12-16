@@ -378,6 +378,7 @@
   color: var(--teks-utama);
   display: grid;
   place-items: center;
+  text-decoration: none;
   cursor: pointer;
   flex-shrink: 0;
 }

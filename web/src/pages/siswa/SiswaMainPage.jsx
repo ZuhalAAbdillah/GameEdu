@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from 'react-router-dom';
 import {
   ambilCacheRoomSiswa,
-  ambilPeringkatSiswa,
+  ambilStateSesiSiswa,
   gabungSesiSiswa,
+  jawabSesiSiswa,
+  simpanCacheRoomSiswa,
 } from '../../services/api.js';
+import { hubungkanRoomRealtime } from '../../services/socket.js';
 import { WARNA_OPSI } from '../../theme/tokens.js';
 
 export default function SiswaMainPage() {
@@ -19,78 +28,84 @@ export default function SiswaMainPage() {
     String(cacheAwal.sesi?.kode_room).replace(/\D/g, '') ===
       String(kodeRoom).replace(/\D/g, '');
 
-  const [dataRoom, setDataRoom] = useState(cocokCacheAwal ? cacheAwal : null);
-  const [memuat, setMemuat] = useState(!cocokCacheAwal);
+  const [sesiId, setSesiId] = useState(
+    cocokCacheAwal ? cacheAwal.sesi?.id ?? null : null
+  );
+  const [live, setLive] = useState(null);
+  const [memuat, setMemuat] = useState(true);
   const [error, setError] = useState('');
 
-  const [indeks, setIndeks] = useState(0);
-  const [detikTerpakai, setDetikTerpakai] = useState(0);
-  const [totalPoin, setTotalPoin] = useState(0);
-  const [peringkatSaatIni, setPeringkatSaatIni] = useState('-');
-  const [hasilSoal, setHasilSoal] = useState(null);
+  const [hasilLokal, setHasilLokal] = useState(null); // { soalId, benar, tambahPoin, waktuJawab, revived, tereliminasi, kunci, pembahasan }
+  const [mengirim, setMengirim] = useState(false);
   const [isianTeks, setIsianTeks] = useState('');
 
+  // Pastikan siswa terdaftar di sesi
   useEffect(() => {
-    let aktif = true;
-    ambilPeringkatSiswa()
-      .then((res) => {
-        if (!aktif) return;
-        const idx = (res?.siswa ?? []).findIndex((s) => s.id === profilSiswa?.id);
-        if (idx >= 0) setPeringkatSaatIni(`#${idx + 1}`);
-      })
-      .catch(() => {});
-    return () => {
-      aktif = false;
-    };
-  }, [profilSiswa?.id]);
-
-  useEffect(() => {
-    if (cocokCacheAwal) return;
+    if (sesiId) return;
     let aktif = true;
     gabungSesiSiswa(kodeRoom)
       .then((res) => {
-        if (aktif) setDataRoom(res);
+        if (!aktif) return;
+        setSesiId(res.sesi.id);
+        simpanCacheRoomSiswa(res);
       })
       .catch((err) => {
-        if (aktif) setError(err.message || 'Gagal memuat soal sesi.');
-      })
-      .finally(() => {
-        if (aktif) setMemuat(false);
+        if (aktif) {
+          setError(err.message || 'Gagal bergabung ke sesi Speed Clash.');
+          setMemuat(false);
+        }
       });
     return () => {
       aktif = false;
     };
-  }, [kodeRoom, cocokCacheAwal]);
+  }, [kodeRoom, sesiId]);
 
-  const daftarSoal = dataRoom?.soal ?? [];
-  const soalAktif = daftarSoal[indeks];
-  const durasiAwal = Number(soalAktif?.durasiDetik) || 30;
-  const sisaDetik = Math.max(0, durasiAwal - detikTerpakai);
+  // Sinkronisasi realtime via Socket.io + fallback polling status live dari server
+  useEffect(() => {
+    if (!sesiId) return;
+    let aktif = true;
+    const sinkron = () => {
+      ambilStateSesiSiswa(sesiId)
+        .then((res) => {
+          if (!aktif) return;
+          setLive(res);
+          setMemuat(false);
+          setError('');
+        })
+        .catch((err) => {
+          if (aktif) {
+            setError(err.message || 'Gagal menyinkronkan status permainan.');
+            setMemuat(false);
+          }
+        });
+    };
+    sinkron();
+    const tutupSocket = hubungkanRoomRealtime(kodeRoom, 'siswa', sinkron);
+    const idPoll = window.setInterval(sinkron, 1500);
+    return () => {
+      aktif = false;
+      tutupSocket();
+      window.clearInterval(idPoll);
+    };
+  }, [sesiId, kodeRoom]);
+
   const namaTampil =
     location.state?.panggilan ||
     String(profilSiswa?.nama || 'Siswa').split(' ')[0];
 
-  useEffect(() => {
-    if (memuat || !soalAktif || hasilSoal || sisaDetik <= 0) return;
-    const id = window.setInterval(() => {
-      setDetikTerpakai((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [memuat, soalAktif, hasilSoal, sisaDetik]);
-
   if (memuat) {
     return (
       <div className="m-live-wrap">
-        <p className="m-live-hint">Menyiapkan arena Speed Clash…</p>
+        <p className="m-live-hint">Menyambungkan ke arena Speed Clash…</p>
       </div>
     );
   }
 
-  if (error || !soalAktif) {
+  if (!live || !live.state) {
     return (
       <div className="m-live-wrap">
         <div className="dolan-alert-error">
-          {error || 'Soal untuk sesi ini belum tersedia.'}
+          {error || 'Sesi tidak ditemukan atau sudah tidak aktif.'}
         </div>
         <Link to="/siswa/beranda" className="btn-sb-outline btn-link-polos">
           ← Kembali ke Beranda
@@ -99,57 +114,150 @@ export default function SiswaMainPage() {
     );
   }
 
-  function pilihJawabanOpsi(opsi) {
-    const benar = Boolean(opsi.isKunci);
-    const waktuJawab = Math.max(1, detikTerpakai);
-    const bonusCepat = Math.round((sisaDetik / durasiAwal) * 50);
-    const tambahPoin = benar ? 100 + bonusCepat : 0;
-    const poinBaru = totalPoin + tambahPoin;
-    setTotalPoin(poinBaru);
-    setHasilSoal({
-      benar,
-      tambahPoin,
-      waktuJawab,
-      pembahasan:
-        soalAktif.pembahasan ||
-        'Perhatikan konsep kunci pada materi Informatika ini.',
-    });
+  const { state, soalAktif, jawabanSaya, kunciTerbukaDetail, poinSesi, peringkat, tereliminasi, peringkatTop5 } = live;
+
+  // Fase selesai: Podium sinkron dengan Smartboard
+  if (state.fase === 'selesai') {
+    return (
+      <div className="m-live-wrap">
+        <div className="m-live-meta">
+          <span>Sesi selesai</span>
+          <Link to="/siswa/beranda" className="m-btn-kembali-gelap">
+            Beranda
+          </Link>
+        </div>
+
+        <section className="m-hasil-banner m-hasil-benar">
+          <h1 className="m-hasil-judul">Peringkat #{peringkat}</h1>
+          <div className="m-hasil-sub">
+            Total poin kamu: {poinSesi} poin · {live.sesi?.kuis_judul}
+          </div>
+        </section>
+
+        <div className="m-hasil-bahas">
+          <span className="m-hasil-stat-label">Papan Peringkat Sesi</span>
+          {(peringkatTop5 ?? []).map((p, i) => (
+            <div
+              key={p.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 13.5,
+                padding: '4px 0',
+              }}
+            >
+              <span>
+                #{i + 1} {p.nama}
+              </span>
+              <strong style={{ color: 'var(--arena-amber)' }}>{p.poin}</strong>
+            </div>
+          ))}
+        </div>
+
+        <div className="dolan-spacer" />
+
+        <button
+          type="button"
+          className="btn-login-masuk"
+          onClick={() => navigate('/siswa/peringkat')}
+        >
+          Lihat Peringkat Kelas
+        </button>
+      </div>
+    );
+  }
+
+  if (!soalAktif) {
+    return (
+      <div className="m-live-wrap">
+        <p className="m-live-hint">Menunggu guru menampilkan soal di Smartboard…</p>
+        <Link to="/siswa/beranda" className="btn-sb-outline btn-link-polos">
+          ← Kembali ke Beranda
+        </Link>
+      </div>
+    );
+  }
+
+  const durasiAwal = Number(state.durasiDetik) || Number(soalAktif.durasiDetik) || 30;
+  const sisaDetik = Number(state.sisaDetik) || 0;
+  const persenWaktu = durasiAwal > 0 ? Math.round((sisaDetik / durasiAwal) * 100) : 0;
+
+  // Cocokkan hasil jawaban untuk soalAktif saat ini
+  const hasilUntukSoalIni =
+    hasilLokal?.soalId === soalAktif.id
+      ? hasilLokal
+      : jawabanSaya
+        ? {
+            soalId: soalAktif.id,
+            benar: jawabanSaya.benar,
+            tambahPoin: null,
+            waktuJawab: jawabanSaya.waktuDetik,
+            kunci: jawabanSaya.kunci,
+            pembahasan: jawabanSaya.pembahasan,
+            revived: false,
+            tereliminasi,
+          }
+        : null;
+
+  async function kirimJawabanKeServer({ opsiId = null, isian = null }) {
+    if (mengirim || !sesiId || !soalAktif) return;
+    setMengirim(true);
+    setError('');
+    const waktuJawab = Math.max(1, durasiAwal - sisaDetik);
+    try {
+      const res = await jawabSesiSiswa(sesiId, {
+        soalId: soalAktif.id,
+        opsiId,
+        isian,
+        waktuMs: waktuJawab * 1000,
+      });
+      setHasilLokal({
+        soalId: soalAktif.id,
+        benar: Boolean(res.benar),
+        tambahPoin: Number(res.poinTambahan) || 0,
+        waktuJawab,
+        revived: Boolean(res.revived),
+        tereliminasi: Boolean(res.tereliminasi),
+        kunci: res.kunci || '',
+        pembahasan:
+          res.pembahasan ||
+          (res.kunci ? `Kunci jawaban: ${res.kunci}` : 'Jawaban dicatat di server.'),
+      });
+      setIsianTeks('');
+      const terbaru = await ambilStateSesiSiswa(sesiId);
+      setLive(terbaru);
+    } catch (err) {
+      setError(err.message || 'Gagal mengirim jawaban.');
+    } finally {
+      setMengirim(false);
+    }
   }
 
   function kirimJawabanIsian(e) {
     e.preventDefault();
-    const kunci = (soalAktif.opsi ?? []).find((o) => o.isKunci)?.teks || soalAktif.kunciIsian || '';
-    const benar =
-      isianTeks.trim().toLowerCase() === String(kunci).trim().toLowerCase();
-    const waktuJawab = Math.max(1, detikTerpakai);
-    const tambahPoin = benar ? 120 : 0;
-    setTotalPoin((prev) => prev + tambahPoin);
-    setHasilSoal({
-      benar,
-      tambahPoin,
-      waktuJawab,
-      pembahasan: soalAktif.pembahasan || `Jawaban benar: ${kunci}`,
-    });
-  }
-
-  function lanjutSoalBerikut() {
-    if (indeks + 1 >= daftarSoal.length) {
-      navigate('/siswa/peringkat');
+    if (!isianTeks.trim()) {
+      setError('Ketik jawaban singkat terlebih dahulu.');
       return;
     }
-    setIndeks((prev) => prev + 1);
-    setDetikTerpakai(0);
-    setHasilSoal(null);
-    setIsianTeks('');
+    kirimJawabanKeServer({ isian: isianTeks.trim() });
   }
 
-  // Layar 17: Hasil per soal
-  if (hasilSoal) {
+  // Tampilan Hasil Per Soal (otomatis pindah soal ketika guru menekan "Soal berikutnya" di Smartboard!)
+  if (hasilUntukSoalIni || state.fase === 'kunci') {
+    const benar = hasilUntukSoalIni?.benar ?? false;
+    const belumJawab = !hasilUntukSoalIni && state.fase === 'kunci';
+    const teksKunci =
+      hasilUntukSoalIni?.kunci || kunciTerbukaDetail?.kunci || '';
+    const teksBahas =
+      hasilUntukSoalIni?.pembahasan ||
+      kunciTerbukaDetail?.pembahasan ||
+      'Perhatikan pembahasan dari guru di layar Smartboard.';
+
     return (
       <div className="m-live-wrap">
         <div className="m-live-meta">
           <span>
-            Soal {indeks + 1} / {daftarSoal.length}
+            Soal {state.indeksSoal + 1} / {state.totalSoal}
           </span>
           <Link to="/siswa/beranda" className="m-btn-kembali-gelap">
             Keluar
@@ -158,7 +266,7 @@ export default function SiswaMainPage() {
 
         <section
           className={
-            hasilSoal.benar
+            benar
               ? 'm-hasil-banner m-hasil-benar'
               : 'm-hasil-banner m-hasil-salah'
           }
@@ -174,70 +282,72 @@ export default function SiswaMainPage() {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            {hasilSoal.benar ? (
+            {benar ? (
               <path d="M20 6L9 17l-5-5" />
             ) : (
               <path d="M18 6L6 18M6 6l12 12" />
             )}
           </svg>
           <h1 className="m-hasil-judul">
-            {hasilSoal.benar ? 'Benar!' : 'Belum tepat'}
+            {belumJawab
+              ? 'Waktu habis'
+              : hasilUntukSoalIni.revived
+                ? 'Revival berhasil!'
+                : benar
+                  ? 'Benar!'
+                  : 'Belum tepat'}
           </h1>
           <div className="m-hasil-sub">
-            {hasilSoal.benar
-              ? `+${hasilSoal.tambahPoin} poin · menjawab dalam ${hasilSoal.waktuJawab} detik`
-              : `Dijawab dalam ${hasilSoal.waktuJawab} detik · tetap semangat!`}
+            {belumJawab
+              ? `Kunci jawaban: ${teksKunci}`
+              : benar
+                ? `${hasilUntukSoalIni.tambahPoin !== null ? `+${hasilUntukSoalIni.tambahPoin} poin · ` : ''}menjawab dalam ${hasilUntukSoalIni.waktuJawab} detik`
+                : `Dijawab dalam ${hasilUntukSoalIni.waktuJawab} detik${teksKunci ? ` · Kunci: ${teksKunci}` : ''}`}
           </div>
         </section>
+
+        {tereliminasi && live.sesi?.mode === 'arena' && (
+          <div className="dolan-alert-error">
+            Mode Arena: kamu masuk tahap Revival — jawab benar pada soal berikutnya untuk kembali aktif!
+          </div>
+        )}
 
         <div className="m-hasil-stat-grid">
           <div className="m-hasil-stat-box">
             <div className="m-hasil-stat-label">Peringkat</div>
-            <div className="m-hasil-stat-angka">{peringkatSaatIni}</div>
+            <div className="m-hasil-stat-angka">#{peringkat}</div>
           </div>
           <div className="m-hasil-stat-box">
             <div className="m-hasil-stat-label">Total poin</div>
             <div className="m-hasil-stat-angka m-hasil-stat-amber">
-              {totalPoin}
+              {poinSesi}
             </div>
           </div>
         </div>
 
         <div className="m-hasil-bahas">
           <span className="m-hasil-stat-label">Pembahasan</span>
-          <span>{hasilSoal.pembahasan}</span>
+          <span>{teksBahas}</span>
         </div>
 
         <div className="dolan-spacer" />
 
         <p className="m-live-hint">
-          Soal berikutnya muncul saat guru melanjutkan di smartboard.
+          Menunggu guru menekan <strong>Soal berikutnya</strong> di Smartboard — layar akan berpindah otomatis.
         </p>
-
-        <button
-          type="button"
-          className="btn-sb-outline btn-sb-penuh"
-          onClick={lanjutSoalBerikut}
-        >
-          {indeks + 1 >= daftarSoal.length
-            ? 'Lihat Peringkat Kelas'
-            : 'Lanjut ke soal berikutnya'}
-        </button>
       </div>
     );
   }
 
-  // Layar 16: Menjawab soal Speed Clash
-  const persenWaktu = Math.round((sisaDetik / durasiAwal) * 100);
-
+  // Tampilan Menjawab Soal Speed Clash
   return (
     <div className="m-live-wrap">
       <div className="m-live-meta">
         <span>
-          Soal {indeks + 1} / {daftarSoal.length}
+          Soal {state.indeksSoal + 1} / {state.totalSoal}
         </span>
         <span>
-          {namaTampil} · <strong>{totalPoin} poin</strong>
+          {namaTampil} · <strong>{poinSesi} poin</strong>
         </span>
       </div>
 
@@ -245,10 +355,22 @@ export default function SiswaMainPage() {
         <div className="dolan-timer-fill" style={{ width: `${persenWaktu}%` }} />
       </div>
 
+      {tereliminasi && live.sesi?.mode === 'arena' && (
+        <div className="dolan-alert-error">
+          Mode Revival: jawab soal ini dengan benar untuk kembali ke arena (+75 poin)!
+        </div>
+      )}
+
+      {error !== '' && (
+        <div className="dolan-alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
       <section className="m-live-soal-card">
         <p className="m-live-soal-teks">{soalAktif.teks}</p>
         <div className="m-live-soal-sub">
-          Lihat juga di smartboard · sisa {sisaDetik} detik
+          Lihat juga di smartboard · {state.jeda ? 'Dijeda guru' : `sisa ${sisaDetik} detik`}
         </div>
       </section>
 
@@ -260,12 +382,13 @@ export default function SiswaMainPage() {
           <input
             type="text"
             className="login-input"
+            disabled={mengirim}
             placeholder="Ketik jawaban singkatmu…"
             value={isianTeks}
             onChange={(e) => setIsianTeks(e.target.value)}
           />
-          <button type="submit" className="btn-login-masuk">
-            Kirim jawaban
+          <button type="submit" disabled={mengirim} className="btn-login-masuk">
+            {mengirim ? 'Memeriksa…' : 'Kirim jawaban'}
           </button>
         </form>
       ) : (
@@ -274,8 +397,9 @@ export default function SiswaMainPage() {
             <button
               key={o.id ?? o.huruf}
               type="button"
+              disabled={mengirim}
               className={`m-live-opsi-btn ${WARNA_OPSI[o.huruf] ?? 'dolan-btn-a'}`}
-              onClick={() => pilihJawabanOpsi(o)}
+              onClick={() => kirimJawabanKeServer({ opsiId: o.id })}
             >
               <span className="m-live-opsi-huruf">{o.huruf}</span>
               <span className="m-live-opsi-teks">{o.teks}</span>

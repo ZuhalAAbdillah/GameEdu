@@ -2,6 +2,8 @@
 import jwt from 'jsonwebtoken';
 import * as Siswa from '../models/siswa.model.js';
 import * as Mobile from '../models/mobile.model.js';
+import { EVENTS } from '../realtime/events.js';
+import { siarkanKeRoom, siarkanSyncBySesiId } from '../realtime/index.js';
 
 const SECRET = () => process.env.JWT_SECRET || 'dolan-dev-secret';
 
@@ -47,7 +49,96 @@ export async function gabungSesi(req, res) {
   if (hasil.error) {
     return res.status(hasil.status).json({ data: null, pesan: hasil.error });
   }
+  siarkanKeRoom(kodeRoom, EVENTS.ROOM_PLAYER_JOINED, {
+    nama: req.siswa.nama,
+    tim: hasil.tim,
+  });
+  siarkanKeRoom(kodeRoom, 'room:sync', { sesiId: hasil.sesi.id, waktu: Date.now() });
   return res.json({ data: hasil, pesan: 'Berhasil bergabung ke sesi.' });
+}
+
+export async function stateSesi(req, res) {
+  const hasil = await Mobile.ambilStateSesiSiswa(Number(req.params.sesiId), req.siswa.id);
+  if (hasil?.error) {
+    return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
+  }
+  return res.json({ data: hasil, pesan: 'Status sesi siswa berhasil diambil.' });
+}
+
+export async function jawabSesi(req, res) {
+  const { soalId, opsiId, isian, waktuMs } = req.body ?? {};
+  if (!soalId) {
+    return res.status(400).json({ data: null, pesan: 'soalId wajib diisi.' });
+  }
+  const hasil = await Mobile.jawabSesi(Number(req.params.sesiId), req.siswa.id, {
+    soalId: Number(soalId),
+    opsiId,
+    isian,
+    waktuMs,
+  });
+  if (hasil?.error) {
+    return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
+  }
+  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.ANSWER_COUNT, { soalId: Number(soalId) });
+  return res.json({ data: hasil, pesan: 'Jawaban sesi dicatat.' });
+}
+
+export async function pilihPetakSawah(req, res) {
+  const { baris, kolom } = req.body ?? {};
+  if (baris === undefined || kolom === undefined) {
+    return res.status(400).json({ data: null, pesan: 'baris dan kolom wajib diisi.' });
+  }
+  const hasil = await Mobile.pilihPetakSawahSiswa(Number(req.params.sesiId), req.siswa.id, {
+    baris,
+    kolom,
+  });
+  if (hasil?.error) {
+    return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
+  }
+  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.SAWAH_UPDATE, {
+    petak: hasil.papan,
+    timGiliran: hasil.state?.timGiliran,
+  });
+  return res.json({ data: hasil, pesan: 'Petak dipilih untuk diskusi tim.' });
+}
+
+export async function voteSawah(req, res) {
+  const { huruf } = req.body ?? {};
+  if (!huruf) {
+    return res.status(400).json({ data: null, pesan: 'Pilihan huruf wajib diisi.' });
+  }
+  const hasil = await Mobile.voteSawahSiswa(Number(req.params.sesiId), req.siswa.id, { huruf });
+  if (hasil?.error) {
+    return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
+  }
+  await siarkanSyncBySesiId(req.params.sesiId);
+  return res.json({ data: hasil, pesan: 'Suara tim dicatat.' });
+}
+
+export async function klaimSawah(req, res) {
+  const { baris, kolom, soalId, opsiId, isian, waktuMs } = req.body ?? {};
+  if (baris === undefined || kolom === undefined || !soalId) {
+    return res.status(400).json({
+      data: null,
+      pesan: 'Koordinat petak dan soalId wajib diisi.',
+    });
+  }
+  const hasil = await Mobile.klaimPetakSawah(Number(req.params.sesiId), req.siswa.id, {
+    baris,
+    kolom,
+    soalId: Number(soalId),
+    opsiId,
+    isian,
+    waktuMs,
+  });
+  if (hasil?.error) {
+    return res.status(hasil.status || 400).json({ data: null, pesan: hasil.error });
+  }
+  await siarkanSyncBySesiId(req.params.sesiId, EVENTS.SAWAH_UPDATE, {
+    petak: hasil.papan,
+    timGiliran: hasil.state?.timGiliran,
+  });
+  return res.json({ data: hasil, pesan: 'Jawaban tim diproses.' });
 }
 
 export async function daftarLatihan(req, res) {

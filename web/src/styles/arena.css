@@ -1082,6 +1082,7 @@
 
 /* Bingkai Kayu & Papan 5x5 */
 .sawah-papan-bingkai {
+  align-self: start;
   background: var(--sawah-kayu-dalam);
   border: 5px solid var(--sawah-kayu-luar);
   border-radius: 18px;

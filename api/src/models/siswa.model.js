@@ -36,10 +36,13 @@ export async function simpan({ kelasId, nama, nis, timDefault }) {
   };
 }
 
-export async function ubah(id, { nama, nis, timDefault }) {
+export async function ubah(id, guruId, { nama, nis, timDefault }) {
   const [rows] = await pool.query(
-    'SELECT id, kelas_id, nama, nis, tim_default FROM siswa WHERE id = ? LIMIT 1',
-    [id]
+    `SELECT s.id, s.kelas_id, s.nama, s.nis, s.tim_default
+     FROM siswa s
+     JOIN kelas k ON k.id = s.kelas_id
+     WHERE s.id = ? AND k.guru_id = ? LIMIT 1`,
+    [id, guruId]
   );
   const ada = rows[0];
   if (!ada) return null;
@@ -63,14 +66,20 @@ export async function ubah(id, { nama, nis, timDefault }) {
   };
 }
 
-export async function hapus(id) {
-  const [res] = await pool.query('DELETE FROM siswa WHERE id = ?', [id]);
+export async function hapus(id, guruId) {
+  const [res] = await pool.query(
+    `DELETE s FROM siswa s
+     JOIN kelas k ON k.id = s.kelas_id
+     WHERE s.id = ? AND k.guru_id = ?`,
+    [id, guruId]
+  );
   return res.affectedRows > 0;
 }
 
 export async function cariByKodeKelasDanNis(kodeKelas, nis) {
   const [rows] = await pool.query(
-    `SELECT s.id, s.kelas_id, s.nama, s.nis, s.tim_default, k.nama AS nama_kelas
+    `SELECT s.id, s.kelas_id, s.nama, s.nis, s.tim_default,
+            k.nama AS nama_kelas, k.kode_gabung AS kode_kelas
      FROM siswa s
      JOIN kelas k ON k.id = s.kelas_id
      WHERE k.kode_gabung = ? AND s.nis = ?
@@ -87,6 +96,9 @@ export async function cariByKodeKelasDanNis(kodeKelas, nis) {
     nama: s.nama,
     nis: s.nis,
     kelas: s.nama_kelas,
+    kelasNama: s.nama_kelas,
+    kodeKelas: s.kode_kelas,
     tim: s.tim_default,
+    timDefault: s.tim_default,
   };
 }

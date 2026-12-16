@@ -32,6 +32,7 @@ Cek status server API.
 | Method | Endpoint | Body / Keterangan | Status |
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/login` | `{ "email": "uli@unuha.ac.id", "password": "dosen123" }` → mengembalikan `{ token, guru }` | `200` / `401` |
+| `GET` | `/api/auth/pairing-aktif` | Mengambil kode pairing & nama ruang Smartboard aktif untuk layar `/arena` | `200` / `404` |
 | `POST` | `/api/auth/pairing` | `{ "kodePairing": "K7Q-29D" }` → menghubungkan Smartboard & mengembalikan `{ token, smartboard, guru }` | `200` / `404` |
 | `PUT` | `/api/auth/profil` 🔒 | `{ "nama", "email", "mapel", "sekolah" }` → memperbarui profil dosen/guru di tabel `guru` | `200` / `400` / `409` |
 | `GET` | `/api/auth/smartboard` 🔒 | Mengambil daftar perangkat smartboard terhubung milik guru | `200` |
@@ -71,6 +72,9 @@ Cek status server API.
 | `DELETE` | `/api/sesi/:id` | Hapus sesi | `200` / `404` |
 | `GET` | `/api/sesi/:id/papan` | Ambil kondisi papan 5×5 (`petak_sawah`) untuk sesi `rebut_sawah` | `200` / `404` |
 | `PUT` | `/api/sesi/:id/papan` | Simpan klaim petak `{ "baris": 0..4, "kolom": 0..4, "timPemilik": "A"\|"B"\|"C"\|"D" }` atau reset papan `{ "reset": true }` | `200` / `400` / `404` |
+| `GET` | `/api/sesi/:id/status` | Status live sesi untuk Smartboard: `state` gameEngine, daftar `peserta` (`peserta_sesi`), `menjawabPerSoal`, dan `papan` | `200` / `404` |
+| `POST` | `/api/sesi/:id/aksi` | Kontrol host Smartboard (`aksi`: `mulai` \| `jeda` \| `buka_jawaban` \| `lanjut_soal` \| `selesai` \| `ulang` \| `pilih_petak` \| `selesaikan_petak` \| `ganti_giliran`) | `200` / `400` / `404` |
+| `POST` | `/api/sesi/:id/poin` | `{ "siswaId", "tambahan": 100 }` → menambah poin langsung ke `peserta_sesi` | `200` / `400` / `404` |
 | `GET` | `/api/laporan/kelas/:id?kuisId=&periode=` | Rekap akurasi per level Bloom (`C1`–`C6`), `siswaAktif`, `persenPartisipasi`, peringkat siswa, dan soal sulit/miskonsepsi (`persenBenar` + `jumlahYakinSalah`). Gunakan `:id = 0` untuk semua kelas; `periode`: `semester` \| `bulan` \| `minggu` | `200` |
 
 ---
@@ -106,10 +110,32 @@ Siswa masuk dengan kode gabung kelas dan NIM/NIS.
 Mengembalikan sesi aktif di kelas siswa (`berlangsung` / `terjadwal`), statistik (`totalPoin`, `akurasi`, `totalLatihan`), dan 3 riwayat latihan terakhir.
 
 ### `POST /api/mobile/sesi/gabung` 🔑
-Bergabung ke sesi room kelas yang sedang berlangsung/terjadwal.
+Bergabung ke sesi room kelas yang sedang berlangsung/terjadwal. Soal dikirim **tanpa kunci jawaban dan pembahasan**.
 - **Body**: `{ "kodeRoom": "482913" }`
-- **200**: `{ "data": { "sesi": { ... }, "tim": "A", "soal": [ ... ], "papan": [ ... ] }, "pesan": "Berhasil bergabung ke sesi." }`
+- **200**: `{ "data": { "sesi": { ... }, "tim": "A", "poinSesi": 0, "soal": [ ... ], "papan": [ ... ] }, "pesan": "Berhasil bergabung ke sesi." }`
 - **400 / 403 / 404**: ditolak bila sesi sudah selesai, masih draf, bukan kelas siswa, atau kode room tidak ditemukan.
+
+### `GET /api/mobile/sesi/:sesiId/state` 🔑
+Sinkronisasi status live permainan dari server untuk perangkat siswa (fase aktif, soal aktif tanpa kunci, sisa detik, status eliminasi/revival, peringkat, papan sawah, giliran tim, dan rekap suara tim).
+
+### `POST /api/mobile/sesi/:sesiId/jawab` 🔑
+Mengirim jawaban siswa pada sesi live *Speed Clash*. Penilaian benar/salah, poin kecepatan, serta logika **Mode Arena (Eliminasi & Revival pada `peserta_sesi.tereliminasi`)** dihitung di server dan dicatat ke tabel `jawaban` & `peserta_sesi`.
+- **Body**: `{ "soalId": 2, "opsiId": 22, "isian": null, "waktuMs": 6000 }`
+- **200**: `{ "data": { "benar": true, "poinTambahan": 138, "totalPoinSesi": 138, "peringkat": 1, "tereliminasi": false, "revived": false, "kunci": "B. Melalui props", "pembahasan": "..." }, "pesan": "Jawaban sesi dicatat." }`
+- **409**: ditolak jika soal yang sama sudah pernah dijawab pada sesi tersebut.
+
+### `POST /api/mobile/sesi/:sesiId/sawah/pilih` 🔑
+Kapten tim yang sedang mendapat giliran memilih petak bertanda tunas `(baris, kolom)` untuk membuka fase diskusi tim secara serentak di Smartboard dan seluruh perangkat siswa.
+- **Body**: `{ "baris": 1, "kolom": 1 }`
+
+### `POST /api/mobile/sesi/:sesiId/sawah/vote` 🔑
+Anggota tim aktif mengirim suara pilihan (`A`/`B`/`C`/`D`) saat fase diskusi *Rebut Sawah* agar hitung suara tersinkron ke seluruh anggota tim dan Smartboard.
+- **Body**: `{ "huruf": "C" }`
+
+### `POST /api/mobile/sesi/:sesiId/sawah/klaim` 🔑
+Kapten tim aktif mengirim jawaban akhir untuk merebut petak `(baris, kolom)`. Server memvalidasi giliran tim & ketetanggaan petak, menilai jawaban, mencatat ke `jawaban`, memperbarui `petak_sawah` & poin tim di `peserta_sesi`, lalu memajukan giliran & ronde untuk semua layar.
+- **Body**: `{ "baris": 1, "kolom": 1, "soalId": 7, "opsiId": 73, "isian": null, "waktuMs": 12000 }`
+- **200**: `{ "data": { "benar": true, "tim": "A", "nilai": 300, "kunci": "...", "pembahasan": "...", "papan": [ ... ], "state": { ... } }, "pesan": "Jawaban tim diproses." }`
 
 ### `GET /api/mobile/latihan` 🔑
 Daftar kuis berstatus `siap` untuk kelas siswa.

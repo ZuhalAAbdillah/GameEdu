@@ -141,7 +141,31 @@ export async function ubah(
   }
 }
 
-export async function hapus(id) {
-  const [res] = await pool.query('DELETE FROM soal WHERE id = ?', [id]);
+export async function cekMilikGuru(soalId, guruId) {
+  const [rows] = await pool.query(
+    `SELECT s.id
+     FROM soal s
+     JOIN kuis k ON k.id = s.kuis_id
+     WHERE s.id = ? AND k.guru_id = ? LIMIT 1`,
+    [soalId, guruId]
+  );
+  return Boolean(rows[0]);
+}
+
+export async function cekKuisMilikGuru(kuisId, guruId) {
+  const [rows] = await pool.query(
+    'SELECT id FROM kuis WHERE id = ? AND guru_id = ? LIMIT 1',
+    [kuisId, guruId]
+  );
+  return Boolean(rows[0]);
+}
+
+export async function hapus(id, guruId) {
+  const [res] = await pool.query(
+    `DELETE s FROM soal s
+     JOIN kuis k ON k.id = s.kuis_id
+     WHERE s.id = ? AND k.guru_id = ?`,
+    [id, guruId]
+  );
   return res.affectedRows > 0;
 }

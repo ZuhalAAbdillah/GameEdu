@@ -1,8 +1,10 @@
 /* global process */
 import 'dotenv/config';
+import http from 'node:http';
 import cors from 'cors';
 import express from 'express';
 import { errorHandler } from './middleware/errorHandler.js';
+import { pasangRealtime } from './realtime/index.js';
 import authRoutes from './routes/auth.routes.js';
 import kuisRoutes from './routes/kuis.routes.js';
 import soalRoutes from './routes/soal.routes.js';
@@ -23,7 +25,7 @@ app.use(
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
-  res.json({ data: { status: 'ok' }, pesan: 'API DOLAN aktif.' });
+  res.json({ data: { status: 'ok', realtime: true }, pesan: 'API DOLAN aktif.' });
 });
 
 app.use('/api/auth', authRoutes);
@@ -41,6 +43,9 @@ app.use((_req, res) => {
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`API DOLAN berjalan di http://localhost:${PORT}`);
+const server = http.createServer(app);
+pasangRealtime(server);
+
+server.listen(PORT, () => {
+  console.log(`API DOLAN (REST + Socket.io) berjalan di http://localhost:${PORT}`);
 });

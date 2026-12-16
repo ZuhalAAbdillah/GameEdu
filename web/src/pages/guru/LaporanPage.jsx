@@ -390,7 +390,7 @@ export default function LaporanPage() {
               <tbody>
                 {laporan.miskonsepsi.map((item) => (
                   <tr key={item.soal.id}>
-                    <td className="sesi-nama-tebal">{item.soal.teks}</td>
+                    <td className="sesi-nama-tebal kolom-soal-laporan">{item.soal.teks}</td>
                     <td>
                       <strong>{item.soal.bloom}</strong>
                     </td>
@@ -402,8 +402,8 @@ export default function LaporanPage() {
                     <td>
                       <span className="skor-merah">{item.jumlahYakinSalah}×</span>
                     </td>
-                    <td className="kolom-sekunder">{item.soal.pembahasan || '-'}</td>
-                    <td className="sembunyi-cetak">
+                    <td className="kolom-pembahasan">{item.soal.pembahasan || '-'}</td>
+                    <td className="sembunyi-cetak" style={{ whiteSpace: 'nowrap' }}>
                       <Link
                         to={`/guru/soal/${item.soal.id}/edit`}
                         className="tautan-aksi-edit btn-link-polos"

@@ -1,4 +1,35 @@
 import { pool } from '../config/db.js';
+import {
+  ambilAtauBuatState,
+  catatSuaraTim,
+  pilihPetakSawahLive,
+  selesaikanGiliranSawah,
+  serialisasiState,
+} from '../realtime/gameEngine.js';
+
+async function ambilSoalKuisSiswa(kuisId) {
+  const [soalRows] = await pool.query(
+    'SELECT id, tipe, teks, bloom, kesulitan, durasi_detik FROM soal WHERE kuis_id = ? ORDER BY id ASC',
+    [kuisId]
+  );
+  const soal = [];
+  for (const s of soalRows) {
+    const [opsiRows] = await pool.query(
+      'SELECT id, huruf, teks FROM opsi WHERE soal_id = ? ORDER BY huruf ASC',
+      [s.id]
+    );
+    soal.push({
+      id: s.id,
+      tipe: s.tipe,
+      teks: s.teks,
+      bloom: s.bloom,
+      kesulitan: s.kesulitan,
+      durasiDetik: s.durasi_detik,
+      opsi: s.tipe === 'isian' ? [] : opsiRows,
+    });
+  }
+  return soal;
+}
 
 export async function ambilBerandaSiswa(siswaId, kelasId) {
   const [sesiAktif] = await pool.query(
@@ -75,39 +106,474 @@ export async function gabungSesi(siswaId, kelasId, kodeRoom) {
     [sesi.id, siswaId, tim]
   );
 
-  const [soalRows] = await pool.query(
-    'SELECT id, tipe, teks, bloom, kesulitan, durasi_detik, pembahasan FROM soal WHERE kuis_id = ? ORDER BY id ASC',
-    [sesi.kuis_id]
-  );
-  const soal = [];
-  for (const s of soalRows) {
-    const [opsiRows] = await pool.query(
-      'SELECT id, huruf, teks, is_kunci FROM opsi WHERE soal_id = ? ORDER BY huruf ASC',
-      [s.id]
-    );
-    soal.push({
-      id: s.id,
-      tipe: s.tipe,
-      teks: s.teks,
-      bloom: s.bloom,
-      kesulitan: s.kesulitan,
-      durasiDetik: s.durasi_detik,
-      pembahasan: s.pembahasan ?? '',
-      opsi: opsiRows.map((o) => ({
-        id: o.id,
-        huruf: o.huruf,
-        teks: o.teks,
-        isKunci: Boolean(o.is_kunci),
-      })),
-    });
-  }
+  const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
 
   const [papanRows] = await pool.query(
     'SELECT baris, kolom, nilai, tim_pemilik AS timPemilik FROM petak_sawah WHERE sesi_id = ? ORDER BY baris, kolom',
     [sesi.id]
   );
 
-  return { sesi, tim, soal, papan: papanRows };
+  const [psRows] = await pool.query(
+    'SELECT poin, tereliminasi FROM peserta_sesi WHERE sesi_id = ? AND siswa_id = ? LIMIT 1',
+    [sesi.id, siswaId]
+  );
+
+  const st = ambilAtauBuatState(sesi, soal);
+
+  return {
+    sesi,
+    tim,
+    poinSesi: Number(psRows[0]?.poin) || 0,
+    tereliminasi: Boolean(psRows[0]?.tereliminasi),
+    state: serialisasiState(st),
+    soal,
+    papan: papanRows,
+  };
+}
+
+export async function ambilStateSesiSiswa(sesiId, siswaId) {
+  const [sesiRows] = await pool.query(
+    `SELECT s.id, s.kelas_id, s.kuis_id, s.nama, s.template, s.mode, s.kode_room, s.status,
+            k.judul AS kuis_judul
+     FROM sesi s
+     JOIN kuis k ON k.id = s.kuis_id
+     WHERE s.id = ? LIMIT 1`,
+    [sesiId]
+  );
+  const sesi = sesiRows[0];
+  if (!sesi) return { error: 'Sesi tidak ditemukan.', status: 404 };
+
+  const [pesertaRows] = await pool.query(
+    `SELECT ps.siswa_id, sw.nama, ps.tim, ps.poin, ps.tereliminasi
+     FROM peserta_sesi ps
+     JOIN siswa sw ON sw.id = ps.siswa_id
+     WHERE ps.sesi_id = ?
+     ORDER BY ps.poin DESC, ps.id ASC`,
+    [sesiId]
+  );
+  const idxSaya = pesertaRows.findIndex((p) => p.siswa_id === siswaId);
+  if (idxSaya < 0) {
+    return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
+  }
+  const saya = pesertaRows[idxSaya];
+
+  const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
+  const st = ambilAtauBuatState(sesi, soal);
+  const state = serialisasiState(st);
+
+  const soalAktif = soal.find((s) => s.id === state.soalAktifId) ?? soal[0] ?? null;
+
+  let jawabanSaya = null;
+  if (soalAktif && sesi.template === 'speed_clash') {
+    const [jRows] = await pool.query(
+      `SELECT j.benar, j.waktu_ms, j.opsi_id, j.isian, s.pembahasan
+       FROM jawaban j
+       JOIN soal s ON s.id = j.soal_id
+       WHERE j.sesi_id = ? AND j.soal_id = ? AND j.siswa_id = ?
+       LIMIT 1`,
+      [sesiId, soalAktif.id, siswaId]
+    );
+    if (jRows[0]) {
+      const [kunciRows] = await pool.query(
+        'SELECT huruf, teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
+        [soalAktif.id]
+      );
+      const k = kunciRows[0];
+      jawabanSaya = {
+        benar: Boolean(jRows[0].benar),
+        waktuDetik: Math.max(1, Math.round((Number(jRows[0].waktu_ms) || 0) / 1000)),
+        kunci: k ? (soalAktif.tipe === 'isian' ? k.teks : `${k.huruf}. ${k.teks}`) : '',
+        pembahasan: jRows[0].pembahasan ?? '',
+      };
+    }
+  }
+
+  let kunciTerbukaDetail = null;
+  if (soalAktif && (state.kunciTerbuka || state.fase === 'kunci')) {
+    const [sDetail] = await pool.query(
+      'SELECT pembahasan FROM soal WHERE id = ? LIMIT 1',
+      [soalAktif.id]
+    );
+    const [kRows] = await pool.query(
+      'SELECT huruf, teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
+      [soalAktif.id]
+    );
+    const k = kRows[0];
+    kunciTerbukaDetail = {
+      kunci: k ? (soalAktif.tipe === 'isian' ? k.teks : `${k.huruf}. ${k.teks}`) : '',
+      pembahasan: sDetail[0]?.pembahasan ?? '',
+    };
+  }
+
+  const [papanRows] =
+    sesi.template === 'rebut_sawah'
+      ? await pool.query(
+          'SELECT baris, kolom, nilai, tim_pemilik AS timPemilik FROM petak_sawah WHERE sesi_id = ? ORDER BY baris, kolom',
+          [sesiId]
+        )
+      : [[]];
+
+  return {
+    sesi,
+    tim: saya.tim,
+    poinSesi: Number(saya.poin) || 0,
+    tereliminasi: Boolean(saya.tereliminasi),
+    peringkat: idxSaya + 1,
+    totalPeserta: pesertaRows.length,
+    state,
+    soalAktif,
+    jawabanSaya,
+    kunciTerbukaDetail,
+    papan: papanRows,
+    peringkatTop5: pesertaRows.slice(0, 5).map((p) => ({
+      id: p.siswa_id,
+      nama: p.nama,
+      tim: p.tim,
+      poin: Number(p.poin) || 0,
+      tereliminasi: Boolean(p.tereliminasi),
+    })),
+  };
+}
+
+export async function jawabSesi(sesiId, siswaId, { soalId, opsiId, isian, waktuMs }) {
+  const [sesiRows] = await pool.query(
+    'SELECT id, kuis_id, template, mode, status FROM sesi WHERE id = ? LIMIT 1',
+    [sesiId]
+  );
+  const sesi = sesiRows[0];
+  if (!sesi) return { error: 'Sesi tidak ditemukan.', status: 404 };
+  if (sesi.status === 'selesai' || sesi.status === 'draf') {
+    return { error: 'Sesi tidak sedang aktif.', status: 400 };
+  }
+
+  const [pesertaRows] = await pool.query(
+    'SELECT id, poin, tim, tereliminasi FROM peserta_sesi WHERE sesi_id = ? AND siswa_id = ? LIMIT 1',
+    [sesiId, siswaId]
+  );
+  if (!pesertaRows[0]) {
+    return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
+  }
+  const sebelumnyaEliminasi = Boolean(pesertaRows[0].tereliminasi);
+
+  const [soalRows] = await pool.query(
+    'SELECT id, tipe, durasi_detik, pembahasan FROM soal WHERE id = ? AND kuis_id = ? LIMIT 1',
+    [soalId, sesi.kuis_id]
+  );
+  const soal = soalRows[0];
+  if (!soal) return { error: 'Soal tidak ditemukan pada sesi ini.', status: 404 };
+
+  const [sudahJawab] = await pool.query(
+    'SELECT id FROM jawaban WHERE sesi_id = ? AND soal_id = ? AND siswa_id = ? LIMIT 1',
+    [sesiId, soalId, siswaId]
+  );
+  if (sudahJawab[0]) {
+    return { error: 'Soal ini sudah kamu jawab pada sesi ini.', status: 409 };
+  }
+
+  let benar = false;
+  let kunciTeks = '';
+  if (soal.tipe === 'isian') {
+    const [kunciRows] = await pool.query(
+      'SELECT teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
+      [soalId]
+    );
+    kunciTeks = kunciRows[0]?.teks ?? '';
+    benar =
+      String(isian ?? '').trim().toLowerCase() === kunciTeks.trim().toLowerCase();
+  } else {
+    const [opsiRows] = await pool.query(
+      'SELECT id, huruf, teks, is_kunci FROM opsi WHERE soal_id = ?',
+      [soalId]
+    );
+    const dipilih = opsiRows.find((o) => o.id === Number(opsiId));
+    const kunci = opsiRows.find((o) => Boolean(o.is_kunci));
+    benar = Boolean(dipilih?.is_kunci);
+    kunciTeks = kunci ? `${kunci.huruf}. ${kunci.teks}` : '';
+  }
+
+  const durasiMs = Math.max(1000, (Number(soal.durasi_detik) || 30) * 1000);
+  const waktu = Math.max(0, Math.min(durasiMs, Number(waktuMs) || 0));
+  const bonusCepat = Math.round(((durasiMs - waktu) / durasiMs) * 50);
+
+  // Mode Arena: salah = eliminasi, benar saat tereliminasi = revival (+75 poin)
+  let statusEliminasiBaru = sebelumnyaEliminasi;
+  let revived = false;
+  let poinTambahan = 0;
+
+  if (sesi.mode === 'arena') {
+    if (sebelumnyaEliminasi) {
+      if (benar) {
+        statusEliminasiBaru = false;
+        revived = true;
+        poinTambahan = 75;
+      }
+    } else if (benar) {
+      poinTambahan = 100 + bonusCepat;
+    } else {
+      statusEliminasiBaru = true;
+    }
+  } else {
+    poinTambahan = benar ? 100 + bonusCepat : 0;
+  }
+
+  await pool.query(
+    `INSERT INTO jawaban (siswa_id, soal_id, opsi_id, sesi_id, latihan_id, isian, benar, waktu_ms, yakin)
+     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'cukup')`,
+    [
+      siswaId,
+      soalId,
+      soal.tipe === 'isian' ? null : (opsiId ? Number(opsiId) : null),
+      sesiId,
+      soal.tipe === 'isian' ? String(isian ?? '').trim() : null,
+      benar,
+      waktu,
+    ]
+  );
+
+  await pool.query(
+    'UPDATE peserta_sesi SET poin = poin + ?, tereliminasi = ? WHERE sesi_id = ? AND siswa_id = ?',
+    [poinTambahan, statusEliminasiBaru, sesiId, siswaId]
+  );
+
+  const [peringkatRows] = await pool.query(
+    'SELECT siswa_id, poin FROM peserta_sesi WHERE sesi_id = ? ORDER BY poin DESC, id ASC',
+    [sesiId]
+  );
+  const indeksRank = peringkatRows.findIndex((r) => r.siswa_id === siswaId);
+  const totalPoinSesi = Number(peringkatRows[indeksRank]?.poin) || 0;
+
+  return {
+    benar,
+    poinTambahan,
+    totalPoinSesi,
+    peringkat: indeksRank >= 0 ? indeksRank + 1 : 1,
+    tereliminasi: statusEliminasiBaru,
+    revived,
+    kunci: kunciTeks,
+    pembahasan: soal.pembahasan ?? '',
+  };
+}
+
+export async function pilihPetakSawahSiswa(sesiId, siswaId, { baris, kolom }) {
+  const [sesiRows] = await pool.query(
+    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    [sesiId]
+  );
+  const sesi = sesiRows[0];
+  if (!sesi || sesi.template !== 'rebut_sawah') {
+    return { error: 'Sesi Rebut Sawah tidak ditemukan.', status: 404 };
+  }
+  if (sesi.status === 'selesai' || sesi.status === 'draf') {
+    return { error: 'Sesi tidak sedang aktif.', status: 400 };
+  }
+
+  const [pesertaRows] = await pool.query(
+    'SELECT tim FROM peserta_sesi WHERE sesi_id = ? AND siswa_id = ? LIMIT 1',
+    [sesiId, siswaId]
+  );
+  if (!pesertaRows[0]) {
+    return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
+  }
+  const tim = pesertaRows[0].tim;
+
+  const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
+  const st = ambilAtauBuatState(sesi, soal);
+  if (st.fase !== 'pilih_petak') {
+    return { error: 'Saat ini sedang dalam tahap diskusi petak.', status: 409 };
+  }
+  if (st.timGiliran !== tim) {
+    return { error: `Sekarang bukan giliran Tim ${tim} (sedang giliran Tim ${st.timGiliran}).`, status: 403 };
+  }
+
+  const r = Number(baris);
+  const c = Number(kolom);
+  const [petakRows] = await pool.query(
+    'SELECT baris, kolom, nilai, tim_pemilik FROM petak_sawah WHERE sesi_id = ?',
+    [sesiId]
+  );
+  const target = petakRows.find((p) => p.baris === r && p.kolom === c);
+  if (!target) return { error: 'Koordinat petak tidak valid.', status: 400 };
+  if (target.tim_pemilik) return { error: 'Petak ini sudah dimiliki tim lain.', status: 409 };
+
+  const bersebelahan = petakRows.some(
+    (p) =>
+      p.tim_pemilik === tim &&
+      Math.abs(p.baris - r) + Math.abs(p.kolom - c) === 1
+  );
+  if (!bersebelahan) {
+    return { error: 'Petak harus bersebelahan dengan sawah tim kamu.', status: 400 };
+  }
+
+  pilihPetakSawahLive(sesi, soal, { baris: r, kolom: c });
+  return ambilStateSesiSiswa(sesiId, siswaId);
+}
+
+export async function voteSawahSiswa(sesiId, siswaId, { huruf }) {
+  const [sesiRows] = await pool.query(
+    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    [sesiId]
+  );
+  const sesi = sesiRows[0];
+  if (!sesi || sesi.template !== 'rebut_sawah') {
+    return { error: 'Sesi Rebut Sawah tidak ditemukan.', status: 404 };
+  }
+
+  const [pesertaRows] = await pool.query(
+    'SELECT tim FROM peserta_sesi WHERE sesi_id = ? AND siswa_id = ? LIMIT 1',
+    [sesiId, siswaId]
+  );
+  if (!pesertaRows[0]) {
+    return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
+  }
+  const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
+  const st = ambilAtauBuatState(sesi, soal);
+  if (st.timGiliran !== pesertaRows[0].tim) {
+    return { error: 'Hanya anggota tim yang sedang mendapat giliran yang dapat memberi suara.', status: 403 };
+  }
+
+  const updated = catatSuaraTim(sesi, soal, siswaId, huruf);
+  if (!updated) {
+    return { error: 'Voting hanya tersedia saat diskusi petak berlangsung.', status: 400 };
+  }
+  return { state: serialisasiState(updated) };
+}
+
+export async function klaimPetakSawah(
+  sesiId,
+  siswaId,
+  { baris, kolom, soalId, opsiId, isian, waktuMs }
+) {
+  const [sesiRows] = await pool.query(
+    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    [sesiId]
+  );
+  const sesi = sesiRows[0];
+  if (!sesi || sesi.template !== 'rebut_sawah') {
+    return { error: 'Sesi Rebut Sawah tidak ditemukan.', status: 404 };
+  }
+  if (sesi.status === 'selesai' || sesi.status === 'draf') {
+    return { error: 'Sesi tidak sedang aktif.', status: 400 };
+  }
+
+  const [pesertaRows] = await pool.query(
+    'SELECT id, tim FROM peserta_sesi WHERE sesi_id = ? AND siswa_id = ? LIMIT 1',
+    [sesiId, siswaId]
+  );
+  if (!pesertaRows[0]) {
+    return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
+  }
+  const tim = pesertaRows[0].tim;
+
+  const soalList = await ambilSoalKuisSiswa(sesi.kuis_id);
+  const st = ambilAtauBuatState(sesi, soalList);
+  if (st.timGiliran !== tim) {
+    return { error: `Bukan giliran Tim ${tim} (sedang giliran Tim ${st.timGiliran}).`, status: 403 };
+  }
+
+  const r = Number(baris);
+  const c = Number(kolom);
+  const [petakRows] = await pool.query(
+    'SELECT id, baris, kolom, nilai, tim_pemilik FROM petak_sawah WHERE sesi_id = ?',
+    [sesiId]
+  );
+  const target = petakRows.find((p) => p.baris === r && p.kolom === c);
+  if (!target) return { error: 'Koordinat petak tidak valid.', status: 400 };
+  if (target.tim_pemilik) {
+    return { error: 'Petak ini sudah dimiliki tim lain.', status: 409 };
+  }
+
+  const bersebelahan = petakRows.some(
+    (p) =>
+      p.tim_pemilik === tim &&
+      Math.abs(p.baris - r) + Math.abs(p.kolom - c) === 1
+  );
+  if (!bersebelahan) {
+    return { error: 'Petak harus bersebelahan dengan sawah tim kamu.', status: 400 };
+  }
+
+  const [soalRows] = await pool.query(
+    'SELECT id, tipe, pembahasan FROM soal WHERE id = ? AND kuis_id = ? LIMIT 1',
+    [soalId, sesi.kuis_id]
+  );
+  const soal = soalRows[0];
+  if (!soal) return { error: 'Soal tidak ditemukan pada sesi ini.', status: 404 };
+
+  let benar = false;
+  let kunciTeks = '';
+  if (soal.tipe === 'isian') {
+    const [kunciRows] = await pool.query(
+      'SELECT teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
+      [soalId]
+    );
+    kunciTeks = kunciRows[0]?.teks ?? '';
+    benar =
+      String(isian ?? '').trim().toLowerCase() === kunciTeks.trim().toLowerCase();
+  } else {
+    const [opsiRows] = await pool.query(
+      'SELECT id, huruf, teks, is_kunci FROM opsi WHERE soal_id = ?',
+      [soalId]
+    );
+    const dipilih = opsiRows.find((o) => o.id === Number(opsiId));
+    const kunci = opsiRows.find((o) => Boolean(o.is_kunci));
+    benar = Boolean(dipilih?.is_kunci);
+    kunciTeks = kunci ? `${kunci.huruf}. ${kunci.teks}` : '';
+  }
+
+  await pool.query(
+    `INSERT INTO jawaban (siswa_id, soal_id, opsi_id, sesi_id, latihan_id, isian, benar, waktu_ms, yakin)
+     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'cukup')`,
+    [
+      siswaId,
+      soalId,
+      soal.tipe === 'isian' ? null : (opsiId ? Number(opsiId) : null),
+      sesiId,
+      soal.tipe === 'isian' ? String(isian ?? '').trim() : null,
+      benar,
+      Number(waktuMs) || 0,
+    ]
+  );
+
+  if (benar) {
+    await pool.query(
+      'UPDATE petak_sawah SET tim_pemilik = ? WHERE sesi_id = ? AND baris = ? AND kolom = ?',
+      [tim, sesiId, r, c]
+    );
+    await pool.query(
+      'UPDATE peserta_sesi SET poin = poin + ? WHERE sesi_id = ? AND tim = ?',
+      [target.nilai, sesiId, tim]
+    );
+  }
+
+  const stBaru = selesaikanGiliranSawah(sesi, soalList, {
+    benar,
+    tim,
+    baris: r,
+    kolom: c,
+    nilai: target.nilai,
+    kunci: kunciTeks,
+    pembahasan: soal.pembahasan ?? '',
+  });
+  if (stBaru.fase === 'selesai') {
+    await pool.query(
+      "UPDATE sesi SET status = 'selesai', selesai_at = NOW() WHERE id = ?",
+      [sesiId]
+    );
+  }
+
+  const [papanTerbaru] = await pool.query(
+    'SELECT baris, kolom, nilai, tim_pemilik AS timPemilik FROM petak_sawah WHERE sesi_id = ? ORDER BY baris, kolom',
+    [sesiId]
+  );
+
+  return {
+    benar,
+    tim,
+    nilai: benar ? target.nilai : 0,
+    kunci: kunciTeks,
+    pembahasan: soal.pembahasan ?? '',
+    papan: papanTerbaru,
+    state: serialisasiState(stBaru),
+  };
 }
 
 export async function ambilDaftarLatihan(kelasId) {

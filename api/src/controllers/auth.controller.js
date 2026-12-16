@@ -127,3 +127,11 @@ export async function hapusSmartboard(req, res) {
   }
   return res.json({ data: null, pesan: 'Smartboard diputuskan.' });
 }
+
+export async function pairingAktif(_req, res) {
+  const sb = await Guru.ambilSmartboardAktifPublik();
+  if (!sb) {
+    return res.status(404).json({ data: null, pesan: 'Belum ada perangkat smartboard terdaftar.' });
+  }
+  return res.json({ data: sb, pesan: 'Kode pairing aktif berhasil diambil.' });
+}

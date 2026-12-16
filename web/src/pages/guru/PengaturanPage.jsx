@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import GambarQr from '../../components/guru/GambarQr.jsx';
+import ToggleSwitch from '../../components/ui/Toggle.jsx';
 import {
   ambilDaftarKelas,
   ambilDaftarKuis,
@@ -46,15 +47,6 @@ function formatAktif(waktu) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(d)}`;
-}
-
-function ToggleSwitch({ id, checked, onChange }) {
-  return (
-    <label className="toggle-sakelar" htmlFor={id}>
-      <input id={id} type="checkbox" checked={checked} onChange={onChange} />
-      <span className="toggle-jalur" />
-    </label>
-  );
 }
 
 export default function PengaturanPage() {

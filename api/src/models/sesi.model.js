@@ -1,4 +1,42 @@
 import { pool } from '../config/db.js';
+import {
+  ambilAtauBuatState,
+  jalankanAksiSawahHost,
+  jalankanAksiSpeedClash,
+  resetStateSesi,
+  selesaikanGiliranSawah,
+  serialisasiState,
+} from '../realtime/gameEngine.js';
+
+async function ambilSoalKuis(kuisId) {
+  const [soalRows] = await pool.query(
+    'SELECT id, tipe, teks, bloom, kesulitan, durasi_detik, pembahasan FROM soal WHERE kuis_id = ? ORDER BY id ASC',
+    [kuisId]
+  );
+  const hasil = [];
+  for (const s of soalRows) {
+    const [opsiRows] = await pool.query(
+      'SELECT id, huruf, teks, is_kunci FROM opsi WHERE soal_id = ? ORDER BY huruf ASC',
+      [s.id]
+    );
+    hasil.push({
+      id: s.id,
+      tipe: s.tipe,
+      teks: s.teks,
+      bloom: s.bloom,
+      kesulitan: s.kesulitan,
+      durasiDetik: s.durasi_detik,
+      pembahasan: s.pembahasan ?? '',
+      opsi: opsiRows.map((o) => ({
+        id: o.id,
+        huruf: o.huruf,
+        teks: o.teks,
+        isKunci: Boolean(o.is_kunci),
+      })),
+    });
+  }
+  return hasil;
+}
 
 function buatKodeRoom() {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -72,12 +110,31 @@ export async function simpan({ guruId, kuisId, kelasId, nama, template, mode, st
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const [cekKuis] = await conn.query(
+      'SELECT id FROM kuis WHERE id = ? AND guru_id = ? LIMIT 1',
+      [kuisId, guruId]
+    );
+    if (!cekKuis[0]) {
+      await conn.rollback();
+      return { error: 'Kuis tidak ditemukan.', status: 404 };
+    }
+    const [cekKelas] = await conn.query(
+      'SELECT id FROM kelas WHERE id = ? AND guru_id = ? LIMIT 1',
+      [kelasId, guruId]
+    );
+    if (!cekKelas[0]) {
+      await conn.rollback();
+      return { error: 'Kelas tidak ditemukan.', status: 404 };
+    }
+
     const kodeRoom = buatKodeRoom();
     const tpl = template || 'speed_clash';
+    const statusAwal = status || 'terjadwal';
+    const mulaiAt = statusAwal === 'berlangsung' ? new Date() : null;
 
     const [res] = await conn.query(
-      `INSERT INTO sesi (guru_id, kuis_id, kelas_id, nama, template, mode, kode_room, status, jadwal)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sesi (guru_id, kuis_id, kelas_id, nama, template, mode, kode_room, status, jadwal, mulai_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         guruId,
         kuisId,
@@ -86,8 +143,9 @@ export async function simpan({ guruId, kuisId, kelasId, nama, template, mode, st
         tpl,
         mode || 'latihan',
         kodeRoom,
-        status || 'terjadwal',
+        statusAwal,
         jadwal || null,
+        mulaiAt,
       ]
     );
     const sesiId = res.insertId;
@@ -219,4 +277,164 @@ export async function perbaruiPapanSawah(sesiId, guruId, { baris, kolom, timPemi
     [timPemilik || null, sesiId, Number(baris), Number(kolom)]
   );
   return ambilPapanSawah(sesiId, guruId);
+}
+
+export async function ambilStatusLive(sesiId, guruId) {
+  const ada = await cariById(sesiId, guruId);
+  if (!ada) return null;
+
+  const daftarSoal = await ambilSoalKuis(ada.kuisId);
+  const st = ambilAtauBuatState(ada, daftarSoal);
+
+  const [pesertaRows] = await pool.query(
+    `SELECT ps.siswa_id AS id, sw.nama, sw.nis, ps.tim, ps.poin, ps.tereliminasi
+     FROM peserta_sesi ps
+     JOIN siswa sw ON sw.id = ps.siswa_id
+     WHERE ps.sesi_id = ?
+     ORDER BY ps.poin DESC, sw.nama ASC`,
+    [sesiId]
+  );
+
+  const [jawabRows] = await pool.query(
+    `SELECT soal_id AS soalId, COUNT(DISTINCT siswa_id) AS jumlah
+     FROM jawaban
+     WHERE sesi_id = ?
+     GROUP BY soal_id`,
+    [sesiId]
+  );
+
+  const menjawabPerSoal = {};
+  for (const r of jawabRows) {
+    menjawabPerSoal[r.soalId] = Number(r.jumlah) || 0;
+  }
+
+  const papan =
+    ada.template === 'rebut_sawah' ? await ambilPapanSawah(sesiId, guruId) : [];
+
+  return {
+    sesi: ada,
+    state: serialisasiState(st),
+    peserta: pesertaRows.map((p) => ({
+      id: p.id,
+      nama: p.nama,
+      nis: p.nis,
+      tim: p.tim,
+      poin: Number(p.poin) || 0,
+      tereliminasi: Boolean(p.tereliminasi),
+    })),
+    menjawabPerSoal,
+    papan,
+  };
+}
+
+export async function prosesAksiHost(sesiId, guruId, payload = {}) {
+  const ada = await cariById(sesiId, guruId);
+  if (!ada) return null;
+
+  const daftarSoal = await ambilSoalKuis(ada.kuisId);
+  const { aksi, baris, kolom, benar } = payload;
+
+  if (aksi === 'ulang') {
+    await pool.query('DELETE FROM jawaban WHERE sesi_id = ?', [sesiId]);
+    await pool.query(
+      'UPDATE peserta_sesi SET poin = 0, tereliminasi = FALSE WHERE sesi_id = ?',
+      [sesiId]
+    );
+    await pool.query(
+      "UPDATE sesi SET status = 'berlangsung', mulai_at = NOW(), selesai_at = NULL WHERE id = ? AND guru_id = ?",
+      [sesiId, guruId]
+    );
+    if (ada.template === 'rebut_sawah') {
+      await pool.query('DELETE FROM petak_sawah WHERE sesi_id = ?', [sesiId]);
+      await ambilPapanSawah(sesiId, guruId);
+    }
+    resetStateSesi(sesiId);
+    const segar = await cariById(sesiId, guruId);
+    ambilAtauBuatState(segar, daftarSoal);
+    return ambilStatusLive(sesiId, guruId);
+  }
+
+  if (ada.template === 'rebut_sawah') {
+    if (aksi === 'selesaikan_petak') {
+      const st = ambilAtauBuatState(ada, daftarSoal);
+      const target = st.petakTerpilih;
+      if (!target) return ambilStatusLive(sesiId, guruId);
+      const timAktif = st.timGiliran;
+      const soalTarget = daftarSoal.find((s) => s.id === target.soalId);
+      const kunciOpsi = soalTarget?.opsi?.find((o) => o.isKunci);
+      const kunciTeks = kunciOpsi ? `${kunciOpsi.huruf}. ${kunciOpsi.teks}` : '';
+
+      if (benar) {
+        await pool.query(
+          'UPDATE petak_sawah SET tim_pemilik = ? WHERE sesi_id = ? AND baris = ? AND kolom = ?',
+          [timAktif, sesiId, target.baris, target.kolom]
+        );
+        await pool.query(
+          'UPDATE peserta_sesi SET poin = poin + ? WHERE sesi_id = ? AND tim = ?',
+          [target.nilai, sesiId, timAktif]
+        );
+      }
+
+      const stBaru = selesaikanGiliranSawah(ada, daftarSoal, {
+        benar: Boolean(benar),
+        tim: timAktif,
+        baris: target.baris,
+        kolom: target.kolom,
+        nilai: target.nilai,
+        kunci: kunciTeks,
+        pembahasan: soalTarget?.pembahasan ?? '',
+      });
+      if (stBaru.fase === 'selesai') {
+        await pool.query(
+          "UPDATE sesi SET status = 'selesai', selesai_at = NOW() WHERE id = ? AND guru_id = ?",
+          [sesiId, guruId]
+        );
+      }
+      return ambilStatusLive(sesiId, guruId);
+    }
+
+    const stBaru = jalankanAksiSawahHost(ada, daftarSoal, { aksi, baris, kolom });
+    if (stBaru.fase === 'selesai') {
+      await pool.query(
+        "UPDATE sesi SET status = 'selesai', selesai_at = NOW() WHERE id = ? AND guru_id = ?",
+        [sesiId, guruId]
+      );
+    }
+    return ambilStatusLive(sesiId, guruId);
+  }
+
+  const stBaru = jalankanAksiSpeedClash(ada, daftarSoal, { aksi });
+  if (aksi === 'mulai') {
+    await pool.query(
+      "UPDATE sesi SET status = 'berlangsung', mulai_at = COALESCE(mulai_at, NOW()) WHERE id = ? AND guru_id = ?",
+      [sesiId, guruId]
+    );
+  } else if (stBaru.fase === 'selesai') {
+    await pool.query(
+      "UPDATE sesi SET status = 'selesai', selesai_at = COALESCE(selesai_at, NOW()) WHERE id = ? AND guru_id = ?",
+      [sesiId, guruId]
+    );
+  }
+  return ambilStatusLive(sesiId, guruId);
+}
+
+export async function tambahPoinPeserta(sesiId, guruId, { siswaId, tambahan }) {
+  const ada = await cariById(sesiId, guruId);
+  if (!ada) return null;
+
+  const [swRows] = await pool.query(
+    'SELECT id, tim_default FROM siswa WHERE id = ? AND kelas_id = ? LIMIT 1',
+    [Number(siswaId), ada.kelasId]
+  );
+  if (!swRows[0]) return { error: 'Siswa tidak terdaftar pada kelas sesi ini.', status: 404 };
+
+  const poinTambah = Number(tambahan) || 100;
+  await pool.query(
+    `INSERT INTO peserta_sesi (sesi_id, siswa_id, tim, poin)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE poin = poin + VALUES(poin)`,
+    [sesiId, Number(siswaId), swRows[0].tim_default || 'A', poinTambah]
+  );
+
+  return ambilStatusLive(sesiId, guruId);
 }

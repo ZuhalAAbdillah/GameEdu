@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import RoomCode from '../../components/arena/RoomCode.jsx';
 import SawahBoard from '../../components/arena/SawahBoard.jsx';
 import TeamBadge from '../../components/arena/TeamBadge.jsx';
 import ModalQrRoom from '../../components/guru/ModalQrRoom.jsx';
-import { DAFTAR_TIM } from '../../theme/tokens.js';
+import { DAFTAR_TIM, TIM } from '../../theme/tokens.js';
 import {
   TOTAL_RONDE_SAWAH,
   buatPapanSawahAwal,
@@ -15,10 +15,13 @@ import {
   useArena,
 } from '../../hooks/useArena.js';
 import {
-  ambilPapanSawah,
+  PAKAI_DUMMY,
+  ambilStatusLiveSesi,
+  kirimAksiHostSesi,
   simpanPetakSawah,
   ubahStatusSesi,
 } from '../../services/api.js';
+import { hubungkanRoomRealtime } from '../../services/socket.js';
 
 function petakanBarisKeObjek(dataPapan) {
   if (!dataPapan) return buatPapanSawahAwal();
@@ -38,31 +41,60 @@ export default function RebutSawahPage() {
   const { sesi, soalSesi, memuat, error } = useArena(kodeRoom);
 
   const [papan, setPapan] = useState(() => buatPapanSawahAwal());
-  const [giliran, setGiliran] = useState(0);
+  const [timGiliranId, setTimGiliranId] = useState('A');
   const [petakTerpilih, setPetakTerpilih] = useState(null);
+  const [soalIdServer, setSoalIdServer] = useState(null);
+  const [suaraPerHuruf, setSuaraPerHuruf] = useState({ A: 0, B: 0, C: 0, D: 0 });
   const [ronde, setRonde] = useState(1);
-  const [detikTerpakai, setDetikTerpakai] = useState(0);
+  const [sisaDetik, setSisaDetik] = useState(35);
   const [tampilKunci, setTampilKunci] = useState(false);
+  const [selesai, setSelesai] = useState(false);
   const [tampilQr, setTampilQr] = useState(false);
+
+  const terapkanStatusServer = useCallback((res) => {
+    if (!res) return;
+    if (res.papan) setPapan(petakanBarisKeObjek(res.papan));
+    if (res.state) {
+      setTimGiliranId(res.state.timGiliran || 'A');
+      setRonde(Number(res.state.ronde) || 1);
+      setSisaDetik(Number(res.state.sisaDetik) || 0);
+      setTampilKunci(Boolean(res.state.kunciTerbuka));
+      setSelesai(res.state.fase === 'selesai');
+      setSuaraPerHuruf(res.state.suaraPerHuruf ?? { A: 0, B: 0, C: 0, D: 0 });
+      if (res.state.petakTerpilih) {
+        setPetakTerpilih(
+          `${res.state.petakTerpilih.baris}-${res.state.petakTerpilih.kolom}`
+        );
+        setSoalIdServer(res.state.petakTerpilih.soalId ?? null);
+      } else {
+        setPetakTerpilih(null);
+        setSoalIdServer(null);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!sesi?.id) return;
     let aktif = true;
-    ambilPapanSawah(sesi.id)
-      .then((data) => {
-        if (aktif && data) setPapan(petakanBarisKeObjek(data));
-      })
-      .catch(() => {
-        // gunakan papan awal bila API papan belum tersedia
-      });
+    const muatStatus = () => {
+      ambilStatusLiveSesi(sesi.id)
+        .then((res) => {
+          if (aktif && res) terapkanStatusServer(res);
+        })
+        .catch(() => {});
+    };
+    muatStatus();
+    const tutupSocket = hubungkanRoomRealtime(sesi.kodeRoom || kodeRoom, 'guru', muatStatus);
+    const idPoll = window.setInterval(muatStatus, 1500);
     return () => {
       aktif = false;
+      tutupSocket();
+      window.clearInterval(idPoll);
     };
-  }, [sesi?.id]);
+  }, [sesi?.id, sesi?.kodeRoom, kodeRoom, terapkanStatusServer]);
 
-  const timSekarang = DAFTAR_TIM[giliran];
+  const timSekarang = TIM[timGiliranId] ?? DAFTAR_TIM[0];
   const skorTim = hitungSkorTim(papan);
-  const selesai = ronde > TOTAL_RONDE_SAWAH;
 
   let nilaiDipilih = 0;
   let judulDipilih = '';
@@ -73,19 +105,12 @@ export default function RebutSawahPage() {
     nilaiDipilih = nilaiPetak(r, c);
     judulDipilih =
       nilaiDipilih === 500 ? 'Lumbung padi' : `Petak ${r + 1}·${c + 1}`;
-    soalPetak = pilihSoalUntukPetak(soalSesi, nilaiDipilih, ronde + r + c);
+    soalPetak =
+      (soalIdServer ? soalSesi.find((s) => s.id === soalIdServer) : null) ??
+      pilihSoalUntukPetak(soalSesi, nilaiDipilih, ronde + r + c);
   }
 
-  const durasiSoal = Number(soalPetak?.durasiDetik) || 30;
-  const sisaDetik = Math.max(0, durasiSoal - detikTerpakai);
-
-  useEffect(() => {
-    if (!petakTerpilih || selesai || tampilKunci || sisaDetik <= 0) return;
-    const idTimer = window.setInterval(() => {
-      setDetikTerpakai((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(idTimer);
-  }, [petakTerpilih, selesai, tampilKunci, sisaDetik]);
+  const durasiSoal = Number(soalPetak?.durasiDetik) || 35;
 
   if (memuat) {
     return (
@@ -121,42 +146,79 @@ export default function RebutSawahPage() {
         ? `${kunciOpsi.huruf}. ${kunciOpsi.teks}`
         : '-';
 
-  function lanjutGiliran(papanBaru) {
-    if (papanBaru) setPapan(papanBaru);
-    setGiliran((prev) => (prev + 1) % DAFTAR_TIM.length);
-    setPetakTerpilih(null);
-    setDetikTerpakai(0);
-    setTampilKunci(false);
-    setRonde((prev) => prev + 1);
-  }
-
-  async function handleBenar() {
-    if (!petakTerpilih) return;
-    const [baris, kolom] = petakTerpilih.split('-').map(Number);
-    const papanBaru = { ...papan, [petakTerpilih]: timSekarang.id };
-    lanjutGiliran(papanBaru);
+  async function handlePilihPetak(kunci) {
+    const [baris, kolom] = kunci.split('-').map(Number);
+    if (PAKAI_DUMMY) {
+      setPetakTerpilih(kunci);
+      setTampilKunci(false);
+      return;
+    }
     try {
-      await simpanPetakSawah(sesi.id, {
+      const res = await kirimAksiHostSesi(sesi.id, {
+        aksi: 'pilih_petak',
         baris,
         kolom,
-        timPemilik: timSekarang.id,
       });
+      terapkanStatusServer(res);
     } catch {
-      // papan lokal tetap diperbarui
+      // abaikan bila gagal
+    }
+  }
+
+  async function handlePutuskanPetak(benar) {
+    if (!petakTerpilih) return;
+    if (PAKAI_DUMMY) {
+      const [baris, kolom] = petakTerpilih.split('-').map(Number);
+      if (benar) {
+        setPapan((prev) => ({ ...prev, [petakTerpilih]: timSekarang.id }));
+        await simpanPetakSawah(sesi.id, { baris, kolom, timPemilik: timSekarang.id });
+      }
+      const idx = DAFTAR_TIM.findIndex((t) => t.id === timSekarang.id);
+      setTimGiliranId(DAFTAR_TIM[(idx + 1) % DAFTAR_TIM.length].id);
+      setPetakTerpilih(null);
+      setTampilKunci(false);
+      setRonde((r) => r + 1);
+      return;
+    }
+    try {
+      const res = await kirimAksiHostSesi(sesi.id, {
+        aksi: 'selesaikan_petak',
+        benar,
+      });
+      terapkanStatusServer(res);
+    } catch {
+      // abaikan bila gagal
+    }
+  }
+
+  async function handleToggleKunci() {
+    if (PAKAI_DUMMY) {
+      setTampilKunci((prev) => !prev);
+      return;
+    }
+    try {
+      const res = await kirimAksiHostSesi(sesi.id, { aksi: 'buka_jawaban' });
+      terapkanStatusServer(res);
+    } catch {
+      // abaikan
     }
   }
 
   async function handleUlangPapan() {
-    setPapan(buatPapanSawahAwal());
-    setGiliran(0);
-    setPetakTerpilih(null);
-    setDetikTerpakai(0);
-    setTampilKunci(false);
-    setRonde(1);
-    try {
+    if (PAKAI_DUMMY) {
+      setPapan(buatPapanSawahAwal());
+      setTimGiliranId('A');
+      setPetakTerpilih(null);
+      setRonde(1);
+      setSelesai(false);
       await simpanPetakSawah(sesi.id, { reset: true });
+      return;
+    }
+    try {
+      const res = await kirimAksiHostSesi(sesi.id, { aksi: 'ulang' });
+      terapkanStatusServer(res);
     } catch {
-      // abaikan bila offline
+      // abaikan
     }
   }
 
@@ -200,11 +262,7 @@ export default function RebutSawahPage() {
             idTimGiliran={timSekarang.id}
             petakTerpilih={petakTerpilih}
             selesai={selesai}
-            onPilihPetak={(kunci) => {
-              setPetakTerpilih(kunci);
-              setDetikTerpakai(0);
-              setTampilKunci(false);
-            }}
+            onPilihPetak={handlePilihPetak}
           />
 
           <div className="sawah-kanan">
@@ -221,6 +279,7 @@ export default function RebutSawahPage() {
                       className="btn-sawah-benar"
                       onClick={async () => {
                         try {
+                          await kirimAksiHostSesi(sesi.id, { aksi: 'selesai' });
                           await ubahStatusSesi(sesi.id, 'selesai');
                         } catch {
                           // tetap kembali ke beranda
@@ -266,19 +325,27 @@ export default function RebutSawahPage() {
 
                   {soalPetak.tipe !== 'isian' && (soalPetak.opsi?.length ?? 0) > 0 && (
                     <div className="sawah-opsi-grid">
-                      {soalPetak.opsi.map((o) => (
-                        <div
-                          key={o.id ?? o.huruf}
-                          className={
-                            tampilKunci && o.isKunci
-                              ? 'sawah-opsi-item sawah-opsi-benar'
-                              : 'sawah-opsi-item'
-                          }
-                        >
-                          <span className="sawah-opsi-huruf">{o.huruf}</span>
-                          <span>{o.teks}</span>
-                        </div>
-                      ))}
+                      {soalPetak.opsi.map((o) => {
+                        const jmlSuara = Number(suaraPerHuruf?.[o.huruf]) || 0;
+                        return (
+                          <div
+                            key={o.id ?? o.huruf}
+                            className={
+                              tampilKunci && o.isKunci
+                                ? 'sawah-opsi-item sawah-opsi-benar'
+                                : 'sawah-opsi-item'
+                            }
+                          >
+                            <span className="sawah-opsi-huruf">{o.huruf}</span>
+                            <span style={{ flex: 1 }}>{o.teks}</span>
+                            {jmlSuara > 0 && (
+                              <span style={{ fontSize: 11.5, opacity: 0.85 }}>
+                                {jmlSuara} suara
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -293,21 +360,21 @@ export default function RebutSawahPage() {
                     <button
                       type="button"
                       className="btn-sawah-kecil"
-                      onClick={() => setTampilKunci((prev) => !prev)}
+                      onClick={handleToggleKunci}
                     >
                       {tampilKunci ? 'Tutup kunci' : 'Lihat kunci'}
                     </button>
                     <button
                       type="button"
                       className="btn-sawah-benar"
-                      onClick={handleBenar}
+                      onClick={() => handlePutuskanPetak(true)}
                     >
                       Benar · tanami petak
                     </button>
                     <button
                       type="button"
                       className="btn-sawah-salah"
-                      onClick={() => lanjutGiliran(null)}
+                      onClick={() => handlePutuskanPetak(false)}
                     >
                       Salah · giliran berikut
                     </button>
@@ -316,7 +383,8 @@ export default function RebutSawahPage() {
               ) : (
                 !selesai && (
                   <div className="sawah-petunjuk">
-                    Ketuk petak bertanda tunas untuk membuka soal. Petak tengah
+                    Ketuk petak bertanda tunas di Smartboard atau dari HP Kapten{' '}
+                    <strong>Tim {timSekarang.nama}</strong> untuk membuka soal. Petak tengah
                     adalah <strong>lumbung padi (500)</strong>: soal tersulit, panen terbesar.
                   </div>
                 )

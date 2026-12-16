@@ -997,6 +997,13 @@
   gap: 6px;
 }
 
+.grup-input .input-cari,
+.grup-input .select-filter {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 42px;
+}
+
 .label-form {
   font-size: 12px;
   color: var(--form-muted);
@@ -3182,6 +3189,18 @@
 .kolom-sekunder {
   color: var(--teks-sekunder);
   white-space: nowrap;
+}
+
+.kolom-soal-laporan {
+  min-width: 220px;
+  line-height: 1.45;
+}
+
+.kolom-pembahasan {
+  color: var(--teks-sekunder);
+  white-space: normal;
+  line-height: 1.45;
+  min-width: 200px;
 }
 
 .btn-teks-soal-tabel {

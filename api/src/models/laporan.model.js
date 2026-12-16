@@ -35,6 +35,21 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
     paramsJawab
   );
 
+  const paramsSoalCount = [guruId];
+  let whereKuisSoal = '';
+  if (filterKuis) {
+    whereKuisSoal = 'AND s.kuis_id = ?';
+    paramsSoalCount.push(Number(kuisId));
+  }
+  const [soalCountRows] = await pool.query(
+    `SELECT s.bloom, COUNT(*) AS jumlah_soal
+     FROM soal s
+     JOIN kuis k ON k.id = s.kuis_id
+     WHERE k.guru_id = ? ${whereKuisSoal}
+     GROUP BY s.bloom`,
+    paramsSoalCount
+  );
+
   const [miskonsepsiRows] = await pool.query(
     `SELECT s.id, s.bloom, s.teks, s.pembahasan,
             ROUND(AVG(j.benar) * 100) AS persen_benar,
@@ -51,14 +66,31 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
     paramsJawab
   );
 
-  const paramsSiswa = [guruId];
+  const subKuisFilter = filterKuis ? 'AND s2.kuis_id = ?' : '';
+  const subPeriodeFilter =
+    periode === 'minggu'
+      ? 'AND j2.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+      : periode === 'bulan'
+        ? 'AND j2.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)'
+        : '';
+
+  const paramsSiswa = [];
+  if (filterKuis) paramsSiswa.push(Number(kuisId));
+  if (filterKuis) paramsSiswa.push(Number(kuisId));
+  paramsSiswa.push(guruId);
   if (filterKelas) paramsSiswa.push(Number(kelasId));
 
   const [siswaRows] = await pool.query(
     `SELECT sw.id, sw.nama, sw.nis, sw.tim_default, sw.login_terakhir,
             (SELECT COALESCE(SUM(ps.poin), 0) FROM peserta_sesi ps WHERE ps.siswa_id = sw.id) AS poin,
-            (SELECT COALESCE(ROUND(AVG(j.benar) * 100), 0) FROM jawaban j WHERE j.siswa_id = sw.id) AS akurasi,
-            (SELECT COUNT(*) FROM jawaban j WHERE j.siswa_id = sw.id) AS total_jawaban
+            (SELECT COALESCE(ROUND(AVG(j2.benar) * 100), 0)
+             FROM jawaban j2
+             JOIN soal s2 ON s2.id = j2.soal_id
+             WHERE j2.siswa_id = sw.id ${subKuisFilter} ${subPeriodeFilter}) AS akurasi,
+            (SELECT COUNT(*)
+             FROM jawaban j2
+             JOIN soal s2 ON s2.id = j2.soal_id
+             WHERE j2.siswa_id = sw.id ${subKuisFilter} ${subPeriodeFilter}) AS total_jawaban
      FROM siswa sw
      JOIN kelas kl ON kl.id = sw.kelas_id
      WHERE kl.guru_id = ? ${whereKelas}
@@ -76,6 +108,11 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
     whereSesi += ' AND kuis_id = ?';
     paramsSesi.push(Number(kuisId));
   }
+  if (periode === 'minggu') {
+    whereSesi += ' AND COALESCE(mulai_at, jadwal) >= DATE_SUB(NOW(), INTERVAL 7 DAY)';
+  } else if (periode === 'bulan') {
+    whereSesi += ' AND COALESCE(mulai_at, jadwal) >= DATE_SUB(NOW(), INTERVAL 30 DAY)';
+  }
 
   const [sesiRows] = await pool.query(
     `SELECT id, nama, template, mode, kode_room, status, jadwal
@@ -88,9 +125,10 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
   const levelSemua = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'];
   const distribusiBloom = levelSemua.map((kode) => {
     const cocok = bloomRows.find((b) => b.bloom === kode);
+    const jml = soalCountRows.find((c) => c.bloom === kode);
     return {
       kode,
-      jumlahSoal: 0,
+      jumlahSoal: Number(jml?.jumlah_soal) || 0,
       jumlahJawaban: Number(cocok?.jumlah_jawaban) || 0,
       persenBenar: Number(cocok?.persen_benar) || 0,
     };
@@ -115,8 +153,8 @@ export async function ambilLaporanKelas(guruId, kelasId, { kuisId, periode } = {
     peringkat.length === 0
       ? 0
       : Math.round(
-          peringkat.reduce((acc, s) => acc + s.akurasi, 0) / peringkat.length
-        );
+        peringkat.reduce((acc, s) => acc + s.akurasi, 0) / peringkat.length
+      );
 
   return {
     daftarKelas: daftarKelas.map((k) => ({

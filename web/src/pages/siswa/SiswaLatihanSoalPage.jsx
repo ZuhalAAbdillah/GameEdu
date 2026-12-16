@@ -11,6 +11,19 @@ const PILIHAN_YAKIN = [
   { id: 'yakin', label: 'Yakin' },
 ];
 
+const janjiMulaiAktif = new Map();
+
+function mulaiSekali(kuisId) {
+  const kunci = String(kuisId);
+  if (!janjiMulaiAktif.has(kunci)) {
+    const p = mulaiLatihanSiswa(kuisId).finally(() => {
+      window.setTimeout(() => janjiMulaiAktif.delete(kunci), 1500);
+    });
+    janjiMulaiAktif.set(kunci, p);
+  }
+  return janjiMulaiAktif.get(kunci);
+}
+
 export default function SiswaLatihanSoalPage() {
   const navigate = useNavigate();
   const { kuisId } = useParams();
@@ -34,7 +47,7 @@ export default function SiswaLatihanSoalPage() {
 
   useEffect(() => {
     let aktif = true;
-    mulaiLatihanSiswa(kuisId)
+    mulaiSekali(kuisId)
       .then((res) => {
         if (!aktif) return;
         setPercobaanId(res.percobaanId);

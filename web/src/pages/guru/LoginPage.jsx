@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import GambarQr from '../../components/guru/GambarQr.jsx';
-import { loginGuru, pairingSmartboard } from '../../services/api.js';
-
-function buatKodeRotasi(urutan) {
-  const huruf = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const angka = '23456789';
-  const h = (n) => huruf[(urutan * 7 + n * 13) % huruf.length];
-  const d = (n) => angka[(urutan * 5 + n * 11) % angka.length];
-  return `${h(1)}${d(1)}${h(2)}-${d(2)}${d(3)}${h(3)}`;
-}
+import {
+  ambilPairingAktif,
+  loginGuru,
+  pairingSmartboard,
+} from '../../services/api.js';
 
 export default function LoginPage({ tujuanAkun = '/guru' }) {
   const navigate = useNavigate();
@@ -20,26 +16,49 @@ export default function LoginPage({ tujuanAkun = '/guru' }) {
   const [errorAkun, setErrorAkun] = useState('');
   const [memuat, setMemuat] = useState(false);
 
-  const [indeksKode, setIndeksKode] = useState(0);
+  const [infoSmartboard, setInfoSmartboard] = useState({
+    nama: 'Lab Informatika 1',
+    kodePairing: '---',
+  });
   const [sisaDetik, setSisaDetik] = useState(60);
   const [bukaFormPairing, setBukaFormPairing] = useState(false);
   const [kodeInput, setKodeInput] = useState('');
   const [errorPairing, setErrorPairing] = useState('');
 
   useEffect(() => {
+    let aktif = true;
+    const muatPairing = () => {
+      ambilPairingAktif()
+        .then((sb) => {
+          if (aktif && sb?.kodePairing) {
+            setInfoSmartboard({
+              nama: sb.nama || 'Lab Informatika 1',
+              kodePairing: sb.kodePairing,
+            });
+          }
+        })
+        .catch(() => {
+          // biarkan kode kosong bila API belum siap
+        });
+    };
+    muatPairing();
+
     const idTimer = window.setInterval(() => {
       setSisaDetik((prev) => {
         if (prev <= 1) {
-          setIndeksKode((idx) => idx + 1);
+          muatPairing();
           return 60;
         }
         return prev - 1;
       });
     }, 1000);
-    return () => window.clearInterval(idTimer);
+    return () => {
+      aktif = false;
+      window.clearInterval(idTimer);
+    };
   }, []);
 
-  const kodeAktif = buatKodeRotasi(indeksKode + 1);
+  const kodeAktif = infoSmartboard.kodePairing;
 
   async function handleSubmitAkun(e) {
     e.preventDefault();
@@ -78,7 +97,7 @@ export default function LoginPage({ tujuanAkun = '/guru' }) {
           </div>
 
           <div className="login-topbar-kanan">
-            <span className="login-ruang">Smartboard · Lab Informatika 1</span>
+            <span className="login-ruang">{infoSmartboard.nama}</span>
           </div>
         </header>
 
