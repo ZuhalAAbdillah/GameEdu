@@ -18,13 +18,13 @@ import {
 import { hubungkanRoomRealtime } from '../../services/socket.js';
 import { TIM, WARNA_OPSI } from '../../theme/tokens.js';
 
-function petakanPapan(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return buatPapanSawahAwal();
+function petakanPapan(rows, timAktif) {
+  if (!Array.isArray(rows) || rows.length === 0) return buatPapanSawahAwal(timAktif);
   const hasil = {};
   for (const r of rows) {
     if (r.timPemilik) hasil[`${r.baris}-${r.kolom}`] = r.timPemilik;
   }
-  return Object.keys(hasil).length > 0 ? hasil : buatPapanSawahAwal();
+  return Object.keys(hasil).length > 0 ? hasil : buatPapanSawahAwal(timAktif);
 }
 
 export default function SiswaSawahPage() {
@@ -89,7 +89,7 @@ export default function SiswaSawahPage() {
     };
     sinkron();
     const tutupSocket = hubungkanRoomRealtime(kodeRoom, 'siswa', sinkron);
-    const idPoll = window.setInterval(sinkron, 1500);
+    const idPoll = window.setInterval(sinkron, 1000);
     return () => {
       aktif = false;
       tutupSocket();
@@ -119,13 +119,18 @@ export default function SiswaSawahPage() {
   }
 
   const { state, soalAktif, papan: papanRows } = live;
-  const papan = petakanPapan(papanRows);
+  const timAktif = Array.isArray(state.timAktif) && state.timAktif.length > 0
+    ? state.timAktif
+    : ['A', 'B'];
+  const papan = petakanPapan(papanRows, timAktif);
   const idTimSaya = live.tim || profilSiswa?.timDefault || 'A';
-  const idTimGiliran = state.timGiliran || 'A';
+  const idTimGiliran = state.timGiliran || timAktif[0] || 'A';
   const adalahGiliranSaya = idTimSaya === idTimGiliran;
   const infoTimSaya = TIM[idTimSaya] ?? TIM.A;
   const infoTimGiliran = TIM[idTimGiliran] ?? TIM.A;
-  const skorTim = hitungSkorTim(papan);
+  const skorTim = hitungSkorTim(papan, timAktif);
+  const hasilTerakhir = state.hasilTerakhir ?? null;
+  const infoTimHasil = hasilTerakhir ? TIM[hasilTerakhir.tim] ?? TIM.A : null;
 
   async function handleKonfirmasiPetak() {
     if (!petakDipilihLokal || !adalahGiliranSaya || mengirim) return;
@@ -357,7 +362,7 @@ export default function SiswaSawahPage() {
 
         <div className="m-vote-catatan">
           {adalahGiliranSaya
-            ? 'Kapten mengirim jawaban akhir tim. Jawaban dinilai langsung di server dan memperbarui papan Smartboard.'
+            ? 'Suara mayoritas tim otomatis dinilai jika waktu habis, atau ketuk tombol di bawah untuk langsung mengunci jawaban tim.'
             : `Kamu tergabung di Tim ${infoTimSaya.nama}. Tunggu hingga giliran tim kamu tiba.`}
         </div>
 
@@ -423,6 +428,21 @@ export default function SiswaSawahPage() {
           {adalahGiliranSaya ? 'Kapten' : 'Menunggu'}
         </span>
       </section>
+
+      {hasilTerakhir && infoTimHasil && (
+        <div
+          className="sawah-kunci-box"
+          style={{ fontSize: 12.5, lineHeight: 1.45 }}
+        >
+          <strong>
+            {hasilTerakhir.benar
+              ? `✓ Tim ${infoTimHasil.nama} merebut petak ${hasilTerakhir.baris + 1}·${hasilTerakhir.kolom + 1} (+${hasilTerakhir.nilai} poin)`
+              : hasilTerakhir.waktuHabis
+                ? `⏱ Waktu Tim ${infoTimHasil.nama} habis · Kunci: ${hasilTerakhir.kunci || '-'}`
+                : `✕ Tim ${infoTimHasil.nama} belum tepat · Kunci: ${hasilTerakhir.kunci || '-'}`}
+          </strong>
+        </div>
+      )}
 
       <div style={{ fontSize: 13, color: '#d6ece3', lineHeight: 1.45 }}>
         {adalahGiliranSaya

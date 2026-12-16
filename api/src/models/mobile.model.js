@@ -2,10 +2,16 @@ import { pool } from '../config/db.js';
 import {
   ambilAtauBuatState,
   catatSuaraTim,
+  jadwalkanAutoTimeoutSawah,
   pilihPetakSawahLive,
   selesaikanGiliranSawah,
   serialisasiState,
 } from '../realtime/gameEngine.js';
+import {
+  ambilTimAktifSesi,
+  cekAutoTimeoutSawah,
+  petakValidUntukTim,
+} from '../realtime/sawahService.js';
 
 async function ambilSoalKuisSiswa(kuisId) {
   const [soalRows] = await pool.query(
@@ -118,7 +124,11 @@ export async function gabungSesi(siswaId, kelasId, kodeRoom) {
     [sesi.id, siswaId]
   );
 
-  const st = ambilAtauBuatState(sesi, soal);
+  const timAktif =
+    sesi.template === 'rebut_sawah'
+      ? await ambilTimAktifSesi(sesi.id, sesi.kelas_id)
+      : null;
+  const st = ambilAtauBuatState(sesi, soal, timAktif);
 
   return {
     sesi,
@@ -132,6 +142,8 @@ export async function gabungSesi(siswaId, kelasId, kodeRoom) {
 }
 
 export async function ambilStateSesiSiswa(sesiId, siswaId) {
+  await cekAutoTimeoutSawah(sesiId);
+
   const [sesiRows] = await pool.query(
     `SELECT s.id, s.kelas_id, s.kuis_id, s.nama, s.template, s.mode, s.kode_room, s.status,
             k.judul AS kuis_judul
@@ -158,7 +170,11 @@ export async function ambilStateSesiSiswa(sesiId, siswaId) {
   const saya = pesertaRows[idxSaya];
 
   const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
-  const st = ambilAtauBuatState(sesi, soal);
+  const timAktif =
+    sesi.template === 'rebut_sawah'
+      ? await ambilTimAktifSesi(sesiId, sesi.kelas_id)
+      : null;
+  const st = ambilAtauBuatState(sesi, soal, timAktif);
   const state = serialisasiState(st);
 
   const soalAktif = soal.find((s) => s.id === state.soalAktifId) ?? soal[0] ?? null;
@@ -355,8 +371,10 @@ export async function jawabSesi(sesiId, siswaId, { soalId, opsiId, isian, waktuM
 }
 
 export async function pilihPetakSawahSiswa(sesiId, siswaId, { baris, kolom }) {
+  await cekAutoTimeoutSawah(sesiId);
+
   const [sesiRows] = await pool.query(
-    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    'SELECT id, kelas_id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
     [sesiId]
   );
   const sesi = sesiRows[0];
@@ -376,8 +394,9 @@ export async function pilihPetakSawahSiswa(sesiId, siswaId, { baris, kolom }) {
   }
   const tim = pesertaRows[0].tim;
 
+  const timAktif = await ambilTimAktifSesi(sesiId, sesi.kelas_id);
   const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
-  const st = ambilAtauBuatState(sesi, soal);
+  const st = ambilAtauBuatState(sesi, soal, timAktif);
   if (st.fase !== 'pilih_petak') {
     return { error: 'Saat ini sedang dalam tahap diskusi petak.', status: 409 };
   }
@@ -391,26 +410,28 @@ export async function pilihPetakSawahSiswa(sesiId, siswaId, { baris, kolom }) {
     'SELECT baris, kolom, nilai, tim_pemilik FROM petak_sawah WHERE sesi_id = ?',
     [sesiId]
   );
-  const target = petakRows.find((p) => p.baris === r && p.kolom === c);
-  if (!target) return { error: 'Koordinat petak tidak valid.', status: 400 };
-  if (target.tim_pemilik) return { error: 'Petak ini sudah dimiliki tim lain.', status: 409 };
-
-  const bersebelahan = petakRows.some(
-    (p) =>
-      p.tim_pemilik === tim &&
-      Math.abs(p.baris - r) + Math.abs(p.kolom - c) === 1
-  );
-  if (!bersebelahan) {
-    return { error: 'Petak harus bersebelahan dengan sawah tim kamu.', status: 400 };
+  const cekPetak = petakValidUntukTim(petakRows, r, c, tim);
+  if (!cekPetak.valid) {
+    return { error: cekPetak.pesan, status: cekPetak.status };
   }
 
-  pilihPetakSawahLive(sesi, soal, { baris: r, kolom: c });
+  if (sesi.status === 'terjadwal') {
+    await pool.query(
+      "UPDATE sesi SET status = 'berlangsung', mulai_at = COALESCE(mulai_at, NOW()) WHERE id = ?",
+      [sesiId]
+    );
+  }
+
+  const stBaru = pilihPetakSawahLive(sesi, soal, { baris: r, kolom: c }, timAktif);
+  jadwalkanAutoTimeoutSawah(sesiId, stBaru.durasiDetik, cekAutoTimeoutSawah);
   return ambilStateSesiSiswa(sesiId, siswaId);
 }
 
 export async function voteSawahSiswa(sesiId, siswaId, { huruf }) {
+  await cekAutoTimeoutSawah(sesiId);
+
   const [sesiRows] = await pool.query(
-    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    'SELECT id, kelas_id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
     [sesiId]
   );
   const sesi = sesiRows[0];
@@ -425,13 +446,14 @@ export async function voteSawahSiswa(sesiId, siswaId, { huruf }) {
   if (!pesertaRows[0]) {
     return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
   }
+  const timAktif = await ambilTimAktifSesi(sesiId, sesi.kelas_id);
   const soal = await ambilSoalKuisSiswa(sesi.kuis_id);
-  const st = ambilAtauBuatState(sesi, soal);
+  const st = ambilAtauBuatState(sesi, soal, timAktif);
   if (st.timGiliran !== pesertaRows[0].tim) {
     return { error: 'Hanya anggota tim yang sedang mendapat giliran yang dapat memberi suara.', status: 403 };
   }
 
-  const updated = catatSuaraTim(sesi, soal, siswaId, huruf);
+  const updated = catatSuaraTim(sesi, soal, siswaId, huruf, timAktif);
   if (!updated) {
     return { error: 'Voting hanya tersedia saat diskusi petak berlangsung.', status: 400 };
   }
@@ -443,8 +465,10 @@ export async function klaimPetakSawah(
   siswaId,
   { baris, kolom, soalId, opsiId, isian, waktuMs }
 ) {
+  await cekAutoTimeoutSawah(sesiId);
+
   const [sesiRows] = await pool.query(
-    'SELECT id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
+    'SELECT id, kelas_id, kuis_id, template, status FROM sesi WHERE id = ? LIMIT 1',
     [sesiId]
   );
   const sesi = sesiRows[0];
@@ -464,36 +488,35 @@ export async function klaimPetakSawah(
   }
   const tim = pesertaRows[0].tim;
 
+  const timAktif = await ambilTimAktifSesi(sesiId, sesi.kelas_id);
   const soalList = await ambilSoalKuisSiswa(sesi.kuis_id);
-  const st = ambilAtauBuatState(sesi, soalList);
+  const st = ambilAtauBuatState(sesi, soalList, timAktif);
+  if (st.fase !== 'diskusi' || !st.petakTerpilih) {
+    return { error: 'Pilih petak terlebih dahulu sebelum mengirim jawaban tim.', status: 409 };
+  }
   if (st.timGiliran !== tim) {
     return { error: `Bukan giliran Tim ${tim} (sedang giliran Tim ${st.timGiliran}).`, status: 403 };
   }
 
-  const r = Number(baris);
-  const c = Number(kolom);
+  const r = Number(st.petakTerpilih.baris);
+  const c = Number(st.petakTerpilih.kolom);
+  if (baris !== undefined && (Number(baris) !== r || Number(kolom) !== c)) {
+    return { error: 'Petak yang dikirim tidak sesuai dengan petak diskusi aktif.', status: 409 };
+  }
   const [petakRows] = await pool.query(
     'SELECT id, baris, kolom, nilai, tim_pemilik FROM petak_sawah WHERE sesi_id = ?',
     [sesiId]
   );
-  const target = petakRows.find((p) => p.baris === r && p.kolom === c);
-  if (!target) return { error: 'Koordinat petak tidak valid.', status: 400 };
-  if (target.tim_pemilik) {
-    return { error: 'Petak ini sudah dimiliki tim lain.', status: 409 };
+  const cekPetak = petakValidUntukTim(petakRows, r, c, tim);
+  if (!cekPetak.valid) {
+    return { error: cekPetak.pesan, status: cekPetak.status };
   }
+  const target = cekPetak.target;
 
-  const bersebelahan = petakRows.some(
-    (p) =>
-      p.tim_pemilik === tim &&
-      Math.abs(p.baris - r) + Math.abs(p.kolom - c) === 1
-  );
-  if (!bersebelahan) {
-    return { error: 'Petak harus bersebelahan dengan sawah tim kamu.', status: 400 };
-  }
-
+  const soalIdAsli = st.petakTerpilih.soalId || Number(soalId);
   const [soalRows] = await pool.query(
     'SELECT id, tipe, pembahasan FROM soal WHERE id = ? AND kuis_id = ? LIMIT 1',
-    [soalId, sesi.kuis_id]
+    [soalIdAsli, sesi.kuis_id]
   );
   const soal = soalRows[0];
   if (!soal) return { error: 'Soal tidak ditemukan pada sesi ini.', status: 404 };
@@ -503,7 +526,7 @@ export async function klaimPetakSawah(
   if (soal.tipe === 'isian') {
     const [kunciRows] = await pool.query(
       'SELECT teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
-      [soalId]
+      [soalIdAsli]
     );
     kunciTeks = kunciRows[0]?.teks ?? '';
     benar =
@@ -511,7 +534,7 @@ export async function klaimPetakSawah(
   } else {
     const [opsiRows] = await pool.query(
       'SELECT id, huruf, teks, is_kunci FROM opsi WHERE soal_id = ?',
-      [soalId]
+      [soalIdAsli]
     );
     const dipilih = opsiRows.find((o) => o.id === Number(opsiId));
     const kunci = opsiRows.find((o) => Boolean(o.is_kunci));
@@ -524,7 +547,7 @@ export async function klaimPetakSawah(
      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'cukup')`,
     [
       siswaId,
-      soalId,
+      soalIdAsli,
       soal.tipe === 'isian' ? null : (opsiId ? Number(opsiId) : null),
       sesiId,
       soal.tipe === 'isian' ? String(isian ?? '').trim() : null,
@@ -544,6 +567,12 @@ export async function klaimPetakSawah(
     );
   }
 
+  const [papanTerbaru] = await pool.query(
+    'SELECT baris, kolom, nilai, tim_pemilik AS timPemilik FROM petak_sawah WHERE sesi_id = ? ORDER BY baris, kolom',
+    [sesiId]
+  );
+  const papanPenuh = papanTerbaru.length > 0 && papanTerbaru.every((p) => Boolean(p.timPemilik));
+
   const stBaru = selesaikanGiliranSawah(sesi, soalList, {
     benar,
     tim,
@@ -552,6 +581,8 @@ export async function klaimPetakSawah(
     nilai: target.nilai,
     kunci: kunciTeks,
     pembahasan: soal.pembahasan ?? '',
+    papanPenuh,
+    timAktifInput: timAktif,
   });
   if (stBaru.fase === 'selesai') {
     await pool.query(
@@ -559,11 +590,6 @@ export async function klaimPetakSawah(
       [sesiId]
     );
   }
-
-  const [papanTerbaru] = await pool.query(
-    'SELECT baris, kolom, nilai, tim_pemilik AS timPemilik FROM petak_sawah WHERE sesi_id = ? ORDER BY baris, kolom',
-    [sesiId]
-  );
 
   return {
     benar,

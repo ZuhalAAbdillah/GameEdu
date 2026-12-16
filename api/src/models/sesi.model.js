@@ -1,12 +1,16 @@
 import { pool } from '../config/db.js';
 import {
   ambilAtauBuatState,
+  buatPemilikAwalUntukTim,
   jalankanAksiSawahHost,
   jalankanAksiSpeedClash,
   resetStateSesi,
-  selesaikanGiliranSawah,
   serialisasiState,
 } from '../realtime/gameEngine.js';
+import {
+  ambilTimAktifSesi,
+  cekAutoTimeoutSawah,
+} from '../realtime/sawahService.js';
 
 async function ambilSoalKuis(kuisId) {
   const [soalRows] = await pool.query(
@@ -48,13 +52,6 @@ function nilaiPetak(baris, kolom) {
   if (baris === 2 || kolom === 2) return 200;
   return 100;
 }
-
-const PEMILIK_AWAL = {
-  '0-0': 'A', '0-1': 'A', '1-0': 'A',
-  '0-4': 'B', '0-3': 'B', '1-4': 'B',
-  '4-0': 'C', '3-0': 'C',
-  '4-4': 'D', '4-3': 'D', '3-4': 'D',
-};
 
 function petakanSesi(row) {
   return {
@@ -151,12 +148,14 @@ export async function simpan({ guruId, kuisId, kelasId, nama, template, mode, st
     const sesiId = res.insertId;
 
     if (tpl === 'rebut_sawah') {
+      const timAktif = await ambilTimAktifSesi(sesiId, kelasId, conn);
+      const pemilikAwal = buatPemilikAwalUntukTim(timAktif);
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 5; c++) {
           await conn.query(
             `INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai, tim_pemilik)
              VALUES (?, ?, ?, ?, ?)`,
-            [sesiId, r, c, nilaiPetak(r, c), PEMILIK_AWAL[`${r}-${c}`] ?? null]
+            [sesiId, r, c, nilaiPetak(r, c), pemilikAwal[`${r}-${c}`] ?? null]
           );
         }
       }
@@ -207,12 +206,14 @@ export async function ubah(id, guruId, { nama, kuisId, kelasId, template, status
       [id]
     );
     if (Number(cekPetak[0]?.total) === 0) {
+      const timAktif = await ambilTimAktifSesi(id, kelasId ? Number(kelasId) : ada.kelasId);
+      const pemilikAwal = buatPemilikAwalUntukTim(timAktif);
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 5; c++) {
           await pool.query(
             `INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai, tim_pemilik)
              VALUES (?, ?, ?, ?, ?)`,
-            [id, r, c, nilaiPetak(r, c), PEMILIK_AWAL[`${r}-${c}`] ?? null]
+            [id, r, c, nilaiPetak(r, c), pemilikAwal[`${r}-${c}`] ?? null]
           );
         }
       }
@@ -240,12 +241,14 @@ export async function ambilPapanSawah(sesiId, guruId) {
   );
 
   if (rows.length === 0) {
+    const timAktif = await ambilTimAktifSesi(sesiId, ada.kelasId);
+    const pemilikAwal = buatPemilikAwalUntukTim(timAktif);
     for (let r = 0; r < 5; r++) {
       for (let c = 0; c < 5; c++) {
         await pool.query(
           `INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai, tim_pemilik)
            VALUES (?, ?, ?, ?, ?)`,
-          [sesiId, r, c, nilaiPetak(r, c), PEMILIK_AWAL[`${r}-${c}`] ?? null]
+          [sesiId, r, c, nilaiPetak(r, c), pemilikAwal[`${r}-${c}`] ?? null]
         );
       }
     }
@@ -280,11 +283,20 @@ export async function perbaruiPapanSawah(sesiId, guruId, { baris, kolom, timPemi
 }
 
 export async function ambilStatusLive(sesiId, guruId) {
-  const ada = await cariById(sesiId, guruId);
+  let ada = await cariById(sesiId, guruId);
   if (!ada) return null;
 
+  if (ada.template === 'rebut_sawah') {
+    await cekAutoTimeoutSawah(sesiId);
+    ada = (await cariById(sesiId, guruId)) ?? ada;
+  }
+
   const daftarSoal = await ambilSoalKuis(ada.kuisId);
-  const st = ambilAtauBuatState(ada, daftarSoal);
+  const timAktif =
+    ada.template === 'rebut_sawah'
+      ? await ambilTimAktifSesi(sesiId, ada.kelasId)
+      : null;
+  const st = ambilAtauBuatState(ada, daftarSoal, timAktif);
 
   const [pesertaRows] = await pool.query(
     `SELECT ps.siswa_id AS id, sw.nama, sw.nis, ps.tim, ps.poin, ps.tereliminasi
@@ -332,7 +344,7 @@ export async function prosesAksiHost(sesiId, guruId, payload = {}) {
   if (!ada) return null;
 
   const daftarSoal = await ambilSoalKuis(ada.kuisId);
-  const { aksi, baris, kolom, benar } = payload;
+  const { aksi, baris, kolom } = payload;
 
   if (aksi === 'ulang') {
     await pool.query('DELETE FROM jawaban WHERE sesi_id = ?', [sesiId]);
@@ -350,50 +362,17 @@ export async function prosesAksiHost(sesiId, guruId, payload = {}) {
     }
     resetStateSesi(sesiId);
     const segar = await cariById(sesiId, guruId);
-    ambilAtauBuatState(segar, daftarSoal);
+    const timAktif =
+      ada.template === 'rebut_sawah'
+        ? await ambilTimAktifSesi(sesiId, ada.kelasId)
+        : null;
+    ambilAtauBuatState(segar, daftarSoal, timAktif);
     return ambilStatusLive(sesiId, guruId);
   }
 
   if (ada.template === 'rebut_sawah') {
-    if (aksi === 'selesaikan_petak') {
-      const st = ambilAtauBuatState(ada, daftarSoal);
-      const target = st.petakTerpilih;
-      if (!target) return ambilStatusLive(sesiId, guruId);
-      const timAktif = st.timGiliran;
-      const soalTarget = daftarSoal.find((s) => s.id === target.soalId);
-      const kunciOpsi = soalTarget?.opsi?.find((o) => o.isKunci);
-      const kunciTeks = kunciOpsi ? `${kunciOpsi.huruf}. ${kunciOpsi.teks}` : '';
-
-      if (benar) {
-        await pool.query(
-          'UPDATE petak_sawah SET tim_pemilik = ? WHERE sesi_id = ? AND baris = ? AND kolom = ?',
-          [timAktif, sesiId, target.baris, target.kolom]
-        );
-        await pool.query(
-          'UPDATE peserta_sesi SET poin = poin + ? WHERE sesi_id = ? AND tim = ?',
-          [target.nilai, sesiId, timAktif]
-        );
-      }
-
-      const stBaru = selesaikanGiliranSawah(ada, daftarSoal, {
-        benar: Boolean(benar),
-        tim: timAktif,
-        baris: target.baris,
-        kolom: target.kolom,
-        nilai: target.nilai,
-        kunci: kunciTeks,
-        pembahasan: soalTarget?.pembahasan ?? '',
-      });
-      if (stBaru.fase === 'selesai') {
-        await pool.query(
-          "UPDATE sesi SET status = 'selesai', selesai_at = NOW() WHERE id = ? AND guru_id = ?",
-          [sesiId, guruId]
-        );
-      }
-      return ambilStatusLive(sesiId, guruId);
-    }
-
-    const stBaru = jalankanAksiSawahHost(ada, daftarSoal, { aksi, baris, kolom });
+    const timAktif = await ambilTimAktifSesi(sesiId, ada.kelasId);
+    const stBaru = jalankanAksiSawahHost(ada, daftarSoal, { aksi, baris, kolom }, timAktif);
     if (stBaru.fase === 'selesai') {
       await pool.query(
         "UPDATE sesi SET status = 'selesai', selesai_at = NOW() WHERE id = ? AND guru_id = ?",

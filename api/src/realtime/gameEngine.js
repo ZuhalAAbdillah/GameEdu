@@ -4,7 +4,57 @@
 const URUTAN_TIM = ['A', 'B', 'C', 'D'];
 export const TOTAL_RONDE_SAWAH = 12;
 
+export const SUDUT_TIM = {
+  A: '0-0',
+  B: '0-4',
+  C: '4-0',
+  D: '4-4',
+};
+
 const ruangAktif = new Map();
+const timerDiskusi = new Map();
+
+export function normalisasiTimAktif(daftarTim = []) {
+  const unik = new Set(
+    (daftarTim ?? [])
+      .map((t) => String(t ?? '').toUpperCase())
+      .filter((t) => URUTAN_TIM.includes(t))
+  );
+  const hasil = URUTAN_TIM.filter((t) => unik.has(t));
+  return hasil.length > 0 ? hasil : ['A', 'B'];
+}
+
+export function buatPemilikAwalUntukTim(daftarTim = []) {
+  const aktif = normalisasiTimAktif(daftarTim);
+  const peta = {};
+  for (const tim of aktif) {
+    if (SUDUT_TIM[tim]) peta[SUDUT_TIM[tim]] = tim;
+  }
+  return peta;
+}
+
+export function bersihkanTimerSawah(sesiId) {
+  const id = Number(sesiId);
+  const existing = timerDiskusi.get(id);
+  if (existing) {
+    clearTimeout(existing);
+    timerDiskusi.delete(id);
+  }
+}
+
+export function jadwalkanAutoTimeoutSawah(sesiId, durasiDetik, callback) {
+  const id = Number(sesiId);
+  bersihkanTimerSawah(id);
+  const ms = Math.max(1000, Number(durasiDetik) * 1000 + 350);
+  const handle = setTimeout(() => {
+    timerDiskusi.delete(id);
+    if (typeof callback === 'function') {
+      Promise.resolve(callback(id)).catch(() => {});
+    }
+  }, ms);
+  if (typeof handle.unref === 'function') handle.unref();
+  timerDiskusi.set(id, handle);
+}
 
 function nilaiPetak(baris, kolom) {
   if (baris === 2 && kolom === 2) return 500;
@@ -13,26 +63,29 @@ function nilaiPetak(baris, kolom) {
   return 100;
 }
 
-function buatStateAwal(sesi, daftarSoal = []) {
+function buatStateAwal(sesi, daftarSoal = [], timAktifInput = null) {
   const adalahSawah = sesi.template === 'rebut_sawah';
   const soalPertama = daftarSoal[0] ?? null;
   const durasiAwal = Number(soalPertama?.durasiDetik) || 30;
+  const timAktif = normalisasiTimAktif(timAktifInput);
 
   if (adalahSawah) {
     return {
       sesiId: sesi.id,
       template: 'rebut_sawah',
       fase: sesi.status === 'selesai' ? 'selesai' : 'pilih_petak',
+      timAktif,
       giliranIndeks: 0,
-      timGiliran: 'A',
+      timGiliran: timAktif[0],
       ronde: 1,
       totalRonde: TOTAL_RONDE_SAWAH,
       petakTerpilih: null, // { baris, kolom, nilai, soalId }
+      soalTerpakaiIds: [],
       suaraTim: {}, // { [siswaId]: huruf }
       mulaiAtMs: Date.now(),
-      durasiDetik: 40,
+      durasiDetik: 35,
       jeda: false,
-      sisaSaatJeda: 40,
+      sisaSaatJeda: 35,
       kunciTerbuka: false,
       hasilTerakhir: null,
       versi: 1,
@@ -55,12 +108,23 @@ function buatStateAwal(sesi, daftarSoal = []) {
   };
 }
 
-export function ambilAtauBuatState(sesi, daftarSoal = []) {
+export function ambilAtauBuatState(sesi, daftarSoal = [], timAktifInput = null) {
   const id = Number(sesi.id);
   let st = ruangAktif.get(id);
   if (!st || st.template !== sesi.template) {
-    st = buatStateAwal(sesi, daftarSoal);
+    st = buatStateAwal(sesi, daftarSoal, timAktifInput);
     ruangAktif.set(id, st);
+  }
+  if (st.template === 'rebut_sawah' && Array.isArray(timAktifInput) && timAktifInput.length > 0) {
+    const timBaru = normalisasiTimAktif(timAktifInput);
+    st.timAktif = timBaru;
+    const idxSaatIni = timBaru.indexOf(st.timGiliran);
+    if (idxSaatIni >= 0) {
+      st.giliranIndeks = idxSaatIni;
+    } else {
+      st.giliranIndeks = 0;
+      st.timGiliran = timBaru[0];
+    }
   }
   if (st.template === 'speed_clash') {
     st.totalSoal = daftarSoal.length;
@@ -108,11 +172,13 @@ export function serialisasiState(st) {
     sisaDetik: hitungSisaDetik(st),
     jeda: Boolean(st.jeda),
     kunciTerbuka: Boolean(st.kunciTerbuka),
+    timAktif: st.timAktif ?? ['A', 'B'],
     timGiliran: st.timGiliran ?? 'A',
     ronde: st.ronde ?? 1,
     totalRonde: st.totalRonde ?? TOTAL_RONDE_SAWAH,
     petakTerpilih: st.petakTerpilih ?? null,
     suaraPerHuruf: hitungSuaraPerHuruf(st.suaraTim),
+    totalSuara: Object.keys(st.suaraTim ?? {}).length,
     hasilTerakhir: st.hasilTerakhir ?? null,
     versi: st.versi,
   };
@@ -203,21 +269,32 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
   return st;
 }
 
-function pilihSoalUntukNilai(daftarSoal, nilai, urutan) {
+function pilihSoalUntukNilai(daftarSoal, nilai, urutan, sudahTerpakai = []) {
+  if (!daftarSoal || daftarSoal.length === 0) return null;
+  const setPakai = new Set(sudahTerpakai);
+  const belumDipakai = daftarSoal.filter((s) => !setPakai.has(s.id));
+  const pool = belumDipakai.length > 0 ? belumDipakai : daftarSoal;
+
   const bloomTarget =
     nilai >= 500 ? 'C5' : nilai >= 300 ? 'C4' : nilai >= 200 ? 'C3' : 'C2';
-  const cocok = daftarSoal.filter((s) => s.bloom === bloomTarget);
+  const cocok = pool.filter((s) => s.bloom === bloomTarget);
   if (cocok.length > 0) return cocok[urutan % cocok.length];
-  return daftarSoal.length > 0 ? daftarSoal[urutan % daftarSoal.length] : null;
+  return pool[urutan % pool.length];
 }
 
-export function pilihPetakSawahLive(sesi, daftarSoal, { baris, kolom }) {
-  const st = ambilAtauBuatState(sesi, daftarSoal);
+export function pilihPetakSawahLive(sesi, daftarSoal, { baris, kolom }, timAktifInput = null) {
+  const st = ambilAtauBuatState(sesi, daftarSoal, timAktifInput);
   const r = Number(baris);
   const c = Number(kolom);
   const nilai = nilaiPetak(r, c);
-  const soal = pilihSoalUntukNilai(daftarSoal, nilai, st.ronde + r + c);
+  const soal = pilihSoalUntukNilai(daftarSoal, nilai, st.ronde + r + c, st.soalTerpakaiIds);
   const durasi = Number(soal?.durasiDetik) || 35;
+
+  if (soal?.id) {
+    if (!Array.isArray(st.soalTerpakaiIds)) st.soalTerpakaiIds = [];
+    if (st.soalTerpakaiIds.length >= daftarSoal.length) st.soalTerpakaiIds = [];
+    st.soalTerpakaiIds.push(soal.id);
+  }
 
   st.fase = 'diskusi';
   st.petakTerpilih = {
@@ -232,13 +309,12 @@ export function pilihPetakSawahLive(sesi, daftarSoal, { baris, kolom }) {
   st.jeda = false;
   st.sisaSaatJeda = durasi;
   st.kunciTerbuka = false;
-  st.hasilTerakhir = null;
   st.versi += 1;
   return st;
 }
 
-export function catatSuaraTim(sesi, daftarSoal, siswaId, huruf) {
-  const st = ambilAtauBuatState(sesi, daftarSoal);
+export function catatSuaraTim(sesi, daftarSoal, siswaId, huruf, timAktifInput = null) {
+  const st = ambilAtauBuatState(sesi, daftarSoal, timAktifInput);
   if (st.fase !== 'diskusi') return null;
   const h = String(huruf ?? '').toUpperCase();
   if (!['A', 'B', 'C', 'D'].includes(h)) return null;
@@ -247,17 +323,45 @@ export function catatSuaraTim(sesi, daftarSoal, siswaId, huruf) {
   return st;
 }
 
+export function ambilSuaraMayoritas(st) {
+  const rekap = hitungSuaraPerHuruf(st?.suaraTim);
+  let hurufTerbanyak = null;
+  let maxSuara = 0;
+  for (const h of ['A', 'B', 'C', 'D']) {
+    if (rekap[h] > maxSuara) {
+      maxSuara = rekap[h];
+      hurufTerbanyak = h;
+    }
+  }
+  return maxSuara > 0 ? hurufTerbanyak : null;
+}
+
 export function selesaikanGiliranSawah(
   sesi,
   daftarSoal,
-  { benar, tim, baris, kolom, nilai, kunci = '', pembahasan = '' }
+  {
+    benar,
+    tim,
+    baris,
+    kolom,
+    nilai,
+    kunci = '',
+    pembahasan = '',
+    waktuHabis = false,
+    papanPenuh = false,
+    timAktifInput = null,
+  }
 ) {
-  const st = ambilAtauBuatState(sesi, daftarSoal);
+  bersihkanTimerSawah(sesi.id);
+  const st = ambilAtauBuatState(sesi, daftarSoal, timAktifInput);
+  const daftarAktif = normalisasiTimAktif(st.timAktif);
   const rondeBaru = st.ronde + 1;
-  const giliranBaru = (st.giliranIndeks + 1) % URUTAN_TIM.length;
+  const idxSekarang = Math.max(0, daftarAktif.indexOf(st.timGiliran));
+  const giliranBaru = (idxSekarang + 1) % daftarAktif.length;
 
   st.hasilTerakhir = {
     benar: Boolean(benar),
+    waktuHabis: Boolean(waktuHabis),
     tim,
     baris,
     kolom,
@@ -271,19 +375,21 @@ export function selesaikanGiliranSawah(
   st.kunciTerbuka = false;
   st.ronde = rondeBaru;
   st.giliranIndeks = giliranBaru;
-  st.timGiliran = URUTAN_TIM[giliranBaru];
-  st.fase = rondeBaru > TOTAL_RONDE_SAWAH ? 'selesai' : 'pilih_petak';
+  st.timGiliran = daftarAktif[giliranBaru];
+  st.fase = rondeBaru > TOTAL_RONDE_SAWAH || papanPenuh ? 'selesai' : 'pilih_petak';
   st.versi += 1;
   return st;
 }
 
-export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }) {
-  const st = ambilAtauBuatState(sesi, daftarSoal);
+export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }, timAktifInput = null) {
+  const st = ambilAtauBuatState(sesi, daftarSoal, timAktifInput);
+  const daftarAktif = normalisasiTimAktif(st.timAktif);
 
   if (aksi === 'pilih_petak') {
-    return pilihPetakSawahLive(sesi, daftarSoal, { baris, kolom });
+    return pilihPetakSawahLive(sesi, daftarSoal, { baris, kolom }, daftarAktif);
   }
   if (aksi === 'batal_petak') {
+    bersihkanTimerSawah(sesi.id);
     st.fase = 'pilih_petak';
     st.petakTerpilih = null;
     st.suaraTim = {};
@@ -298,8 +404,10 @@ export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }) 
     return st;
   }
   if (aksi === 'ganti_giliran') {
-    st.giliranIndeks = (st.giliranIndeks + 1) % URUTAN_TIM.length;
-    st.timGiliran = URUTAN_TIM[st.giliranIndeks];
+    bersihkanTimerSawah(sesi.id);
+    const idxSekarang = Math.max(0, daftarAktif.indexOf(st.timGiliran));
+    st.giliranIndeks = (idxSekarang + 1) % daftarAktif.length;
+    st.timGiliran = daftarAktif[st.giliranIndeks];
     st.petakTerpilih = null;
     st.suaraTim = {};
     st.fase = 'pilih_petak';
@@ -307,13 +415,15 @@ export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }) 
     return st;
   }
   if (aksi === 'selesai') {
+    bersihkanTimerSawah(sesi.id);
     st.fase = 'selesai';
     st.petakTerpilih = null;
     st.versi += 1;
     return st;
   }
   if (aksi === 'ulang') {
-    const baru = buatStateAwal({ ...sesi, status: 'berlangsung' }, daftarSoal);
+    bersihkanTimerSawah(sesi.id);
+    const baru = buatStateAwal({ ...sesi, status: 'berlangsung' }, daftarSoal, daftarAktif);
     baru.versi = st.versi + 1;
     ruangAktif.set(Number(sesi.id), baru);
     return baru;
@@ -322,5 +432,6 @@ export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }) 
 }
 
 export function resetStateSesi(sesiId) {
+  bersihkanTimerSawah(sesiId);
   ruangAktif.delete(Number(sesiId));
 }

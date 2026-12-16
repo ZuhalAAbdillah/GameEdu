@@ -10,7 +10,7 @@ export default function SawahPlot({ sel, onPilih }) {
   return (
     <button
       type="button"
-      disabled={!sel.dapatDipilih}
+      disabled={!sel.interaktif}
       className={kelasSel}
       style={
         sel.pemilik
@@ -18,7 +18,9 @@ export default function SawahPlot({ sel, onPilih }) {
           : undefined
       }
       aria-label={`Petak baris ${sel.r + 1} kolom ${sel.c + 1}, ${sel.nilai} poin`}
-      onClick={() => onPilih(sel.kunci)}
+      onClick={() => {
+        if (sel.interaktif && typeof onPilih === 'function') onPilih(sel.kunci);
+      }}
     >
       {sel.pemilik && (
         <span

@@ -8,20 +8,19 @@ import { DAFTAR_TIM } from '../theme/tokens.js';
 
 export const TOTAL_RONDE_SAWAH = 12;
 
-export function buatPapanSawahAwal() {
-  return {
-    '0-0': 'A',
-    '0-1': 'A',
-    '1-0': 'A',
-    '0-4': 'B',
-    '0-3': 'B',
-    '1-4': 'B',
-    '4-0': 'C',
-    '3-0': 'C',
-    '4-4': 'D',
-    '4-3': 'D',
-    '3-4': 'D',
-  };
+const SUDUT_TIM = {
+  A: '0-0',
+  B: '0-4',
+  C: '4-0',
+  D: '4-4',
+};
+
+export function buatPapanSawahAwal(timAktif = ['A', 'B']) {
+  const hasil = {};
+  for (const id of timAktif) {
+    if (SUDUT_TIM[id]) hasil[SUDUT_TIM[id]] = id;
+  }
+  return hasil;
 }
 
 export function nilaiPetak(baris, kolom) {
@@ -38,9 +37,28 @@ export function bloomDariNilai(nilai) {
   return 'C2';
 }
 
+function punyaTetanggaKosong(papan, idTim) {
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      if (papan[`${r}-${c}`]) continue;
+      const tetangga = [
+        [r - 1, c],
+        [r + 1, c],
+        [r, c - 1],
+        [r, c + 1],
+      ];
+      if (tetangga.some(([tr, tc]) => papan[`${tr}-${tc}`] === idTim)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function bisaDitanami(papan, baris, kolom, idTim) {
   const kunci = `${baris}-${kolom}`;
   if (papan[kunci]) return false;
+  if (!punyaTetanggaKosong(papan, idTim)) return true;
   const tetangga = [
     [baris - 1, kolom],
     [baris + 1, kolom],
@@ -50,15 +68,22 @@ export function bisaDitanami(papan, baris, kolom, idTim) {
   return tetangga.some(([r, c]) => papan[`${r}-${c}`] === idTim);
 }
 
-export function hitungSkorTim(papan) {
-  return DAFTAR_TIM.map((tim) => {
-    const petakMilik = Object.keys(papan).filter((k) => papan[k] === tim.id);
-    const poin = petakMilik.reduce((total, kunci) => {
-      const [r, c] = kunci.split('-').map(Number);
-      return total + nilaiPetak(r, c);
-    }, 0);
-    return { ...tim, petak: petakMilik.length, poin };
-  }).sort((a, b) => b.poin - a.poin);
+export function hitungSkorTim(papan, timAktif = null) {
+  const setAktif = Array.isArray(timAktif) && timAktif.length > 0 ? new Set(timAktif) : null;
+  const timPemilikDiPapan = new Set(Object.values(papan ?? {}).filter(Boolean));
+  const daftar = DAFTAR_TIM.filter(
+    (tim) => !setAktif || setAktif.has(tim.id) || timPemilikDiPapan.has(tim.id)
+  );
+  return daftar
+    .map((tim) => {
+      const petakMilik = Object.keys(papan).filter((k) => papan[k] === tim.id);
+      const poin = petakMilik.reduce((total, kunci) => {
+        const [r, c] = kunci.split('-').map(Number);
+        return total + nilaiPetak(r, c);
+      }, 0);
+      return { ...tim, petak: petakMilik.length, poin };
+    })
+    .sort((a, b) => b.poin - a.poin);
 }
 
 export function pilihSoalUntukPetak(daftarSoal, nilai, urutan = 0) {

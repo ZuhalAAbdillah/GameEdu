@@ -15,24 +15,22 @@ import {
   useArena,
 } from '../../hooks/useArena.js';
 import {
-  PAKAI_DUMMY,
   ambilStatusLiveSesi,
   kirimAksiHostSesi,
-  simpanPetakSawah,
   ubahStatusSesi,
 } from '../../services/api.js';
 import { hubungkanRoomRealtime } from '../../services/socket.js';
 
-function petakanBarisKeObjek(dataPapan) {
-  if (!dataPapan) return buatPapanSawahAwal();
+function petakanBarisKeObjek(dataPapan, timAktif) {
+  if (!dataPapan) return buatPapanSawahAwal(timAktif);
   if (Array.isArray(dataPapan)) {
     const hasil = {};
     for (const p of dataPapan) {
       if (p.timPemilik) hasil[`${p.baris}-${p.kolom}`] = p.timPemilik;
     }
-    return Object.keys(hasil).length > 0 ? hasil : buatPapanSawahAwal();
+    return Object.keys(hasil).length > 0 ? hasil : buatPapanSawahAwal(timAktif);
   }
-  return { ...buatPapanSawahAwal(), ...dataPapan };
+  return { ...buatPapanSawahAwal(timAktif), ...dataPapan };
 }
 
 export default function RebutSawahPage() {
@@ -40,27 +38,37 @@ export default function RebutSawahPage() {
   const { kodeRoom } = useParams();
   const { sesi, soalSesi, memuat, error } = useArena(kodeRoom);
 
-  const [papan, setPapan] = useState(() => buatPapanSawahAwal());
+  const [timAktif, setTimAktif] = useState(['A', 'B']);
+  const [papan, setPapan] = useState(() => buatPapanSawahAwal(['A', 'B']));
+  const [pesertaLive, setPesertaLive] = useState([]);
   const [timGiliranId, setTimGiliranId] = useState('A');
   const [petakTerpilih, setPetakTerpilih] = useState(null);
   const [soalIdServer, setSoalIdServer] = useState(null);
   const [suaraPerHuruf, setSuaraPerHuruf] = useState({ A: 0, B: 0, C: 0, D: 0 });
+  const [totalSuara, setTotalSuara] = useState(0);
+  const [hasilTerakhir, setHasilTerakhir] = useState(null);
   const [ronde, setRonde] = useState(1);
   const [sisaDetik, setSisaDetik] = useState(35);
-  const [tampilKunci, setTampilKunci] = useState(false);
   const [selesai, setSelesai] = useState(false);
   const [tampilQr, setTampilQr] = useState(false);
 
   const terapkanStatusServer = useCallback((res) => {
     if (!res) return;
-    if (res.papan) setPapan(petakanBarisKeObjek(res.papan));
+    const daftarTim =
+      Array.isArray(res.state?.timAktif) && res.state.timAktif.length > 0
+        ? res.state.timAktif
+        : ['A', 'B'];
+    setTimAktif(daftarTim);
+    if (res.papan) setPapan(petakanBarisKeObjek(res.papan, daftarTim));
+    if (Array.isArray(res.peserta)) setPesertaLive(res.peserta);
     if (res.state) {
-      setTimGiliranId(res.state.timGiliran || 'A');
+      setTimGiliranId(res.state.timGiliran || daftarTim[0] || 'A');
       setRonde(Number(res.state.ronde) || 1);
       setSisaDetik(Number(res.state.sisaDetik) || 0);
-      setTampilKunci(Boolean(res.state.kunciTerbuka));
       setSelesai(res.state.fase === 'selesai');
       setSuaraPerHuruf(res.state.suaraPerHuruf ?? { A: 0, B: 0, C: 0, D: 0 });
+      setTotalSuara(Number(res.state.totalSuara) || 0);
+      setHasilTerakhir(res.state.hasilTerakhir ?? null);
       if (res.state.petakTerpilih) {
         setPetakTerpilih(
           `${res.state.petakTerpilih.baris}-${res.state.petakTerpilih.kolom}`
@@ -85,7 +93,7 @@ export default function RebutSawahPage() {
     };
     muatStatus();
     const tutupSocket = hubungkanRoomRealtime(sesi.kodeRoom || kodeRoom, 'guru', muatStatus);
-    const idPoll = window.setInterval(muatStatus, 1500);
+    const idPoll = window.setInterval(muatStatus, 1000);
     return () => {
       aktif = false;
       tutupSocket();
@@ -94,7 +102,7 @@ export default function RebutSawahPage() {
   }, [sesi?.id, sesi?.kodeRoom, kodeRoom, terapkanStatusServer]);
 
   const timSekarang = TIM[timGiliranId] ?? DAFTAR_TIM[0];
-  const skorTim = hitungSkorTim(papan);
+  const skorTim = hitungSkorTim(papan, timAktif);
 
   let nilaiDipilih = 0;
   let judulDipilih = '';
@@ -137,89 +145,35 @@ export default function RebutSawahPage() {
     );
   }
 
-  const kunciOpsi = soalPetak?.opsi?.find((o) => o.isKunci);
-  const teksKunci = !soalPetak
-    ? '-'
-    : soalPetak.tipe === 'isian'
-      ? soalPetak.kunciIsian
-      : kunciOpsi
-        ? `${kunciOpsi.huruf}. ${kunciOpsi.teks}`
-        : '-';
+  const anggotaTimGiliran = pesertaLive.filter((p) => p.tim === timSekarang.id);
+  const infoHasilTim = hasilTerakhir ? TIM[hasilTerakhir.tim] ?? TIM.A : null;
 
-  async function handlePilihPetak(kunci) {
-    const [baris, kolom] = kunci.split('-').map(Number);
-    if (PAKAI_DUMMY) {
-      setPetakTerpilih(kunci);
-      setTampilKunci(false);
-      return;
-    }
+  async function handleLewatiGiliran() {
     try {
-      const res = await kirimAksiHostSesi(sesi.id, {
-        aksi: 'pilih_petak',
-        baris,
-        kolom,
-      });
+      const res = await kirimAksiHostSesi(sesi.id, { aksi: 'ganti_giliran' });
       terapkanStatusServer(res);
     } catch {
-      // abaikan bila gagal
-    }
-  }
-
-  async function handlePutuskanPetak(benar) {
-    if (!petakTerpilih) return;
-    if (PAKAI_DUMMY) {
-      const [baris, kolom] = petakTerpilih.split('-').map(Number);
-      if (benar) {
-        setPapan((prev) => ({ ...prev, [petakTerpilih]: timSekarang.id }));
-        await simpanPetakSawah(sesi.id, { baris, kolom, timPemilik: timSekarang.id });
-      }
-      const idx = DAFTAR_TIM.findIndex((t) => t.id === timSekarang.id);
-      setTimGiliranId(DAFTAR_TIM[(idx + 1) % DAFTAR_TIM.length].id);
-      setPetakTerpilih(null);
-      setTampilKunci(false);
-      setRonde((r) => r + 1);
-      return;
-    }
-    try {
-      const res = await kirimAksiHostSesi(sesi.id, {
-        aksi: 'selesaikan_petak',
-        benar,
-      });
-      terapkanStatusServer(res);
-    } catch {
-      // abaikan bila gagal
-    }
-  }
-
-  async function handleToggleKunci() {
-    if (PAKAI_DUMMY) {
-      setTampilKunci((prev) => !prev);
-      return;
-    }
-    try {
-      const res = await kirimAksiHostSesi(sesi.id, { aksi: 'buka_jawaban' });
-      terapkanStatusServer(res);
-    } catch {
-      // abaikan
+      // abaikan bila koneksi terganggu sementara
     }
   }
 
   async function handleUlangPapan() {
-    if (PAKAI_DUMMY) {
-      setPapan(buatPapanSawahAwal());
-      setTimGiliranId('A');
-      setPetakTerpilih(null);
-      setRonde(1);
-      setSelesai(false);
-      await simpanPetakSawah(sesi.id, { reset: true });
-      return;
-    }
     try {
       const res = await kirimAksiHostSesi(sesi.id, { aksi: 'ulang' });
       terapkanStatusServer(res);
     } catch {
       // abaikan
     }
+  }
+
+  async function handleAkhiriSesi() {
+    try {
+      await kirimAksiHostSesi(sesi.id, { aksi: 'selesai' });
+      await ubahStatusSesi(sesi.id, 'selesai');
+    } catch {
+      // tetap kembali ke beranda
+    }
+    navigate('/arena/beranda');
   }
 
   return (
@@ -234,9 +188,9 @@ export default function RebutSawahPage() {
             >
               Rebut Sawah
             </Link>
-            <span className="sawah-tag">Territory Grid</span>
+            <span className="sawah-tag">Territory Grid · Live</span>
             <span className="sawah-sub">
-              Informatika · {sesi.kuisJudul} · mode Arena
+              Informatika · {sesi.kuisJudul} · {pesertaLive.length} pemain masuk
             </span>
           </div>
 
@@ -262,7 +216,7 @@ export default function RebutSawahPage() {
             idTimGiliran={timSekarang.id}
             petakTerpilih={petakTerpilih}
             selesai={selesai}
-            onPilihPetak={handlePilihPetak}
+            readOnly
           />
 
           <div className="sawah-kanan">
@@ -271,21 +225,13 @@ export default function RebutSawahPage() {
                 <div className="sawah-kartu-menang">
                   <div className="sawah-giliran-label">Panen selesai!</div>
                   <div className="sawah-giliran-nama">
-                    Pemenang: Tim {skorTim[0].nama} ({skorTim[0].poin} poin)
+                    Pemenang: Tim {skorTim[0]?.nama ?? '-'} ({skorTim[0]?.poin ?? 0} poin)
                   </div>
                   <div className="sawah-aksi-baris">
                     <button
                       type="button"
                       className="btn-sawah-benar"
-                      onClick={async () => {
-                        try {
-                          await kirimAksiHostSesi(sesi.id, { aksi: 'selesai' });
-                          await ubahStatusSesi(sesi.id, 'selesai');
-                        } catch {
-                          // tetap kembali ke beranda
-                        }
-                        navigate('/arena/beranda');
-                      }}
+                      onClick={handleAkhiriSesi}
                     >
                       Simpan &amp; Selesaikan sesi
                     </button>
@@ -303,10 +249,14 @@ export default function RebutSawahPage() {
                   className="sawah-giliran"
                   style={{ background: timSekarang.bg, color: timSekarang.fg }}
                 >
-                  <div className="sawah-giliran-label">Giliran menanam</div>
+                  <div className="sawah-giliran-label">
+                    {petakTerpilih ? 'Sedang menjawab soal' : 'Giliran menanam'}
+                  </div>
                   <div className="sawah-giliran-nama">Tim {timSekarang.nama}</div>
                   <div className="sawah-giliran-ket">
-                    Kapten memilih petak bertanda tunas, yang bersebelahan dengan sawah tim.
+                    {anggotaTimGiliran.length > 0
+                      ? `Pemain aktif: ${anggotaTimGiliran.map((p) => p.nama.split(' ')[0]).join(', ')}`
+                      : 'Menunggu pemain tim bergabung lewat kode room atau QR.'}
                   </div>
                 </div>
               )}
@@ -328,14 +278,7 @@ export default function RebutSawahPage() {
                       {soalPetak.opsi.map((o) => {
                         const jmlSuara = Number(suaraPerHuruf?.[o.huruf]) || 0;
                         return (
-                          <div
-                            key={o.id ?? o.huruf}
-                            className={
-                              tampilKunci && o.isKunci
-                                ? 'sawah-opsi-item sawah-opsi-benar'
-                                : 'sawah-opsi-item'
-                            }
-                          >
+                          <div key={o.id ?? o.huruf} className="sawah-opsi-item">
                             <span className="sawah-opsi-huruf">{o.huruf}</span>
                             <span style={{ flex: 1 }}>{o.teks}</span>
                             {jmlSuara > 0 && (
@@ -349,58 +292,82 @@ export default function RebutSawahPage() {
                     </div>
                   )}
 
-                  {tampilKunci && (
-                    <div className="sawah-kunci-box">
-                      <strong>Kunci: {teksKunci}</strong>
-                      {soalPetak.pembahasan && <div>{soalPetak.pembahasan}</div>}
-                    </div>
-                  )}
-
-                  <div className="sawah-aksi-baris">
-                    <button
-                      type="button"
-                      className="btn-sawah-kecil"
-                      onClick={handleToggleKunci}
-                    >
-                      {tampilKunci ? 'Tutup kunci' : 'Lihat kunci'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sawah-benar"
-                      onClick={() => handlePutuskanPetak(true)}
-                    >
-                      Benar · tanami petak
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sawah-salah"
-                      onClick={() => handlePutuskanPetak(false)}
-                    >
-                      Salah · giliran berikut
-                    </button>
+                  <div className="sawah-petunjuk" style={{ marginTop: 4 }}>
+                    {totalSuara > 0
+                      ? `${totalSuara} suara tim sudah masuk. Menunggu Tim ${timSekarang.nama} mengunci jawaban di HP (otomatis dinilai saat waktu habis).`
+                      : `Menunggu Tim ${timSekarang.nama} berdiskusi dan mengirim jawaban dari HP…`}
                   </div>
                 </div>
               ) : (
                 !selesai && (
-                  <div className="sawah-petunjuk">
-                    Ketuk petak bertanda tunas di Smartboard atau dari HP Kapten{' '}
-                    <strong>Tim {timSekarang.nama}</strong> untuk membuka soal. Petak tengah
-                    adalah <strong>lumbung padi (500)</strong>: soal tersulit, panen terbesar.
-                  </div>
+                  <>
+                    {hasilTerakhir && infoHasilTim && (
+                      <div className="sawah-kunci-box">
+                        <strong>
+                          {hasilTerakhir.benar
+                            ? `✓ Tim ${infoHasilTim.nama} menanami petak ${hasilTerakhir.baris + 1}·${hasilTerakhir.kolom + 1} (+${hasilTerakhir.nilai} poin)`
+                            : hasilTerakhir.waktuHabis
+                              ? `⏱ Waktu Tim ${infoHasilTim.nama} habis · Kunci: ${hasilTerakhir.kunci || '-'}`
+                              : `✕ Jawaban Tim ${infoHasilTim.nama} belum tepat · Kunci: ${hasilTerakhir.kunci || '-'}`}
+                        </strong>
+                        {hasilTerakhir.pembahasan && (
+                          <div style={{ marginTop: 4 }}>{hasilTerakhir.pembahasan}</div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="sawah-petunjuk">
+                      Menunggu Kapten <strong>Tim {timSekarang.nama}</strong> memilih petak
+                      bertanda tunas dari HP. Jawaban dinilai otomatis di server dan langsung
+                      memperbarui papan.
+                    </div>
+                  </>
                 )
+              )}
+
+              {!selesai && (
+                <div className="sawah-aksi-baris">
+                  <button
+                    type="button"
+                    className="btn-sawah-kecil"
+                    onClick={handleLewatiGiliran}
+                  >
+                    Lewati giliran
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sawah-kecil"
+                    onClick={handleUlangPapan}
+                  >
+                    Main ulang
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sawah-salah"
+                    onClick={handleAkhiriSesi}
+                  >
+                    Akhiri sesi
+                  </button>
+                </div>
               )}
             </div>
 
             <div className="sawah-klasemen">
               <div className="sawah-sub">Hasil panen sementara</div>
-              {skorTim.map((t) => (
-                <div key={t.id} className="sawah-klasemen-baris">
-                  <TeamBadge tim={t} />
-                  <span className="sawah-klasemen-nama">Tim {t.nama}</span>
-                  <span className="sawah-sub">{t.petak} petak</span>
-                  <span className="sawah-klasemen-poin">{t.poin}</span>
-                </div>
-              ))}
+              {skorTim.map((t) => {
+                const jmlPemain = pesertaLive.filter((p) => p.tim === t.id).length;
+                return (
+                  <div key={t.id} className="sawah-klasemen-baris">
+                    <TeamBadge tim={t} />
+                    <span className="sawah-klasemen-nama">
+                      Tim {t.nama}
+                      {jmlPemain > 0 ? ` (${jmlPemain})` : ''}
+                    </span>
+                    <span className="sawah-sub">{t.petak} petak</span>
+                    <span className="sawah-klasemen-poin">{t.poin}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

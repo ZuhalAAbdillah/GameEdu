@@ -32,7 +32,11 @@ INSERT INTO soal (id, kuis_id, tipe, teks, bloom, kesulitan, durasi_detik, pemba
 (5, 1, 'benar_salah', 'Memakai index array sebagai prop key pada daftar dinamis aman dan disarankan di React.', 'C2', 'mudah', 20, 'Salah, gunakan ID unik yang stabil seperti item.id agar React tidak keliru memetakan elemen saat item dihapus.'),
 (6, 1, 'pilihan_ganda', 'Mengapa penyimpanan ke localStorage ditaruh di useEffect dan bukan di dalam reducer?', 'C5', 'sulit', 50, 'Reducer wajib berupa fungsi murni; efek samping seperti localStorage ditempatkan di useEffect.'),
 (7, 2, 'pilihan_ganda', 'Properti DOM manakah yang aman untuk menampilkan teks pengguna agar terhindar dari XSS?', 'C3', 'sedang', 30, 'textContent memperlakukan teks murni sebagai karakter biasa, bukan markup HTML.'),
-(8, 2, 'pilihan_ganda', 'Mengapa query SQL pada REST API wajib memakai placeholder (?) daripada menyambung string langsung?', 'C4', 'sedang', 40, 'Placeholder (?) memisahkan perintah SQL dari data masukan sehingga mencegah SQL Injection.')
+(8, 2, 'pilihan_ganda', 'Mengapa query SQL pada REST API wajib memakai placeholder (?) daripada menyambung string langsung?', 'C4', 'sedang', 40, 'Placeholder (?) memisahkan perintah SQL dari data masukan sehingga mencegah SQL Injection.'),
+(9, 2, 'pilihan_ganda', 'Method DOM apa yang digunakan untuk memasang pendengar klik pada tombol HTML?', 'C2', 'mudah', 25, 'addEventListener("click", handler) memasang event listener tanpa menimpa handler sebelumnya.'),
+(10, 2, 'pilihan_ganda', 'Method HTTP yang paling sesuai untuk memperbarui sebagian atau seluruh data siswa pada REST API adalah?', 'C2', 'mudah', 25, 'PUT/PATCH dipakai untuk memperbarui resource yang sudah ada, sedangkan POST untuk membuat data baru.'),
+(11, 2, 'pilihan_ganda', 'Saat membuat fitur hapus data di tabel dinamis, mengapa teknik event delegation pada elemen induk lebih efisien?', 'C4', 'sedang', 35, 'Event delegation cukup memasang satu listener di induk dan memanfaatkan event bubbling untuk semua baris baru.'),
+(12, 2, 'pilihan_ganda', 'Mengapa validasi hak kepemilikan data (guru_id) tetap wajib diperiksa di server meski tombol edit disembunyikan di frontend?', 'C5', 'sulit', 45, 'Frontend dapat dimodifikasi pengguna atau dilewati lewat cURL/Postman, sehingga otorisasi wajib ditegakkan di server.')
 ON DUPLICATE KEY UPDATE teks = VALUES(teks);
 
 INSERT INTO opsi (id, soal_id, huruf, teks, is_kunci) VALUES
@@ -62,7 +66,23 @@ INSERT INTO opsi (id, soal_id, huruf, teks, is_kunci) VALUES
 (81, 8, 'A', 'Agar ukuran berkas JavaScript lebih kecil', FALSE),
 (82, 8, 'B', 'Untuk mencegah serangan SQL Injection', TRUE),
 (83, 8, 'C', 'Agar tabel tidak perlu primary key', FALSE),
-(84, 8, 'D', 'Karena MySQL menolak tipe string', FALSE)
+(84, 8, 'D', 'Karena MySQL menolak tipe string', FALSE),
+(91, 9, 'A', 'document.appendClick()', FALSE),
+(92, 9, 'B', 'element.addEventListener()', TRUE),
+(93, 9, 'C', 'window.watchButton()', FALSE),
+(94, 9, 'D', 'node.bindHtml()', FALSE),
+(101, 10, 'A', 'GET', FALSE),
+(102, 10, 'B', 'HEAD', FALSE),
+(103, 10, 'C', 'PUT', TRUE),
+(104, 10, 'D', 'OPTIONS', FALSE),
+(111, 11, 'A', 'Menghindari satu listener per baris dan otomatis menangani elemen baru', TRUE),
+(112, 11, 'B', 'Karena browser melarang listener pada elemen button', FALSE),
+(113, 11, 'C', 'Agar CSS tidak perlu dimuat ulang', FALSE),
+(114, 11, 'D', 'Untuk menonaktifkan event bubbling sepenuhnya', FALSE),
+(121, 12, 'A', 'Agar warna tombol tetap seragam', FALSE),
+(122, 12, 'B', 'Karena permintaan HTTP bisa dikirim langsung tanpa melewati UI', TRUE),
+(123, 12, 'C', 'Supaya ukuran JSON lebih besar', FALSE),
+(124, 12, 'D', 'Karena browser tidak mendukung JWT', FALSE)
 ON DUPLICATE KEY UPDATE teks = VALUES(teks);
 
 INSERT INTO sesi (id, guru_id, kuis_id, kelas_id, nama, template, mode, kode_room, status, jadwal) VALUES
@@ -77,12 +97,12 @@ INSERT INTO peserta_sesi (id, sesi_id, siswa_id, tim, poin, tereliminasi) VALUES
 ON DUPLICATE KEY UPDATE poin = VALUES(poin);
 
 INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai, tim_pemilik) VALUES
-(2, 0, 0, 100, 'A'), (2, 0, 1, 100, 'A'), (2, 0, 2, 200, NULL), (2, 0, 3, 100, 'B'), (2, 0, 4, 100, 'B'),
-(2, 1, 0, 100, 'A'), (2, 1, 1, 300, NULL), (2, 1, 2, 300, NULL), (2, 1, 3, 300, NULL), (2, 1, 4, 100, 'B'),
+(2, 0, 0, 100, 'A'), (2, 0, 1, 100, NULL), (2, 0, 2, 200, NULL), (2, 0, 3, 100, NULL), (2, 0, 4, 100, 'B'),
+(2, 1, 0, 100, NULL), (2, 1, 1, 300, NULL), (2, 1, 2, 300, NULL), (2, 1, 3, 300, NULL), (2, 1, 4, 100, NULL),
 (2, 2, 0, 200, NULL), (2, 2, 1, 300, NULL), (2, 2, 2, 500, NULL), (2, 2, 3, 300, NULL), (2, 2, 4, 200, NULL),
-(2, 3, 0, 100, 'C'), (2, 3, 1, 300, NULL), (2, 3, 2, 300, NULL), (2, 3, 3, 300, NULL), (2, 3, 4, 100, 'D'),
-(2, 4, 0, 100, 'C'), (2, 4, 1, 100, NULL), (2, 4, 2, 200, NULL), (2, 4, 3, 100, 'D'), (2, 4, 4, 100, 'D')
-ON DUPLICATE KEY UPDATE nilai = VALUES(nilai);
+(2, 3, 0, 100, NULL), (2, 3, 1, 300, NULL), (2, 3, 2, 300, NULL), (2, 3, 3, 300, NULL), (2, 3, 4, 100, NULL),
+(2, 4, 0, 100, NULL), (2, 4, 1, 100, NULL), (2, 4, 2, 200, NULL), (2, 4, 3, 100, NULL), (2, 4, 4, 100, NULL)
+ON DUPLICATE KEY UPDATE nilai = VALUES(nilai), tim_pemilik = VALUES(tim_pemilik);
 
 INSERT INTO latihan (id, siswa_id, kuis_id, skor, mulai_at, selesai_at) VALUES
 (1, 101, 1, 85, DATE_SUB(NOW(), INTERVAL 2 HOUR), DATE_SUB(NOW(), INTERVAL 1 HOUR)),

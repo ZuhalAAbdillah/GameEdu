@@ -7,6 +7,7 @@ export default function SawahBoard({
   idTimGiliran,
   petakTerpilih,
   selesai,
+  readOnly = false,
   onPilihPetak,
 }) {
   const daftarSel = [];
@@ -16,13 +17,15 @@ export default function SawahBoard({
       const pemilikId = papan[kunci];
       const pemilik = pemilikId ? TIM[pemilikId] ?? null : null;
       const nilai = nilaiPetak(r, c);
+      const dapatDipilih = !selesai && bisaDitanami(papan, r, c, idTimGiliran);
       daftarSel.push({
         kunci,
         r,
         c,
         pemilik,
         nilai,
-        dapatDipilih: !selesai && bisaDitanami(papan, r, c, idTimGiliran),
+        dapatDipilih,
+        interaktif: dapatDipilih && !readOnly,
         sedangDipilih: petakTerpilih === kunci,
         adalahLumbung: nilai === 500 && !pemilik,
       });
