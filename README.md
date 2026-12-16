@@ -15,6 +15,8 @@ Aplikasi **DOLAN (Digital Olah Logika Ajar Nusantara)** untuk tugas **Pemrograma
 | 1 | **Muhammad Zuhal Abdillah Ismail** | `2455202098` | Ketua & Lead Developer | Arsitektur monorepo (`api/`, `web/`, `docs/`), skema & seed MySQL 12 tabel ERD, seluruh REST API Express (`auth`, `kuis`, `soal`, `kelas`, `siswa`, `sesi`, `petak_sawah`, `laporan`, `/api/mobile/*`), engine realtime Socket.io & logika game server-authoritative (`gameEngine.js`), modularisasi CSS (`tokens`, `base`, `guru`, `arena`, `mobile`), React Router (`/login`, `/guru/*`, `/arena/*`, `/siswa/*`), `services/api.js` (mode MySQL & `PAKAI_DUMMY`), `services/socket.js`, seluruh layar **Smartboard** (*Speed Clash* & *Rebut Sawah* 5×5), seluruh **11 layar Mobile Siswa**, dokumentasi API/Postman, serta konfigurasi deploy GitHub Pages. |
 | 2 | **Bagas** | `2455202099` | Anggota & Frontend Support | Halaman **Kelas & Siswa** (`kode_gabung` & `tim_default` A–D), halaman **Laporan** (grafik akurasi Bloom & deteksi miskonsepsi), halaman **Pengaturan** (profil guru, tema warna, pairing Smartboard), penyusunan butir soal Informatika di `data/dummy.js`, uji coba responsivitas HP/desktop, serta penyempurnaan `README.md`. |
 
+**Akun GitHub Tim**: `@ZuhalAAbdillah` (Ketua & Lead Developer), `@MACHSANWICAKSONO`, `@REZALPERMADI`, dan Yoga Pradika.
+
 ---
 
 ## Cakupan 23 Layar Fungsional
