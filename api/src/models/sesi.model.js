@@ -2,6 +2,8 @@ import { pool } from '../config/db.js';
 import {
   ambilAtauBuatState,
   buatPemilikAwalUntukTim,
+  hitungSisaDetik,
+  jadwalkanAutoRevealSpeedClash,
   jalankanAksiSawahHost,
   jalankanAksiSpeedClash,
   resetStateSesi,
@@ -11,6 +13,7 @@ import {
   ambilTimAktifSesi,
   cekAutoTimeoutSawah,
 } from '../realtime/sawahService.js';
+import { cekAutoRevealSpeedClash } from '../realtime/speedClashService.js';
 
 async function ambilSoalKuis(kuisId) {
   const [soalRows] = await pool.query(
@@ -289,6 +292,9 @@ export async function ambilStatusLive(sesiId, guruId) {
   if (ada.template === 'rebut_sawah') {
     await cekAutoTimeoutSawah(sesiId);
     ada = (await cariById(sesiId, guruId)) ?? ada;
+  } else if (ada.template === 'speed_clash') {
+    await cekAutoRevealSpeedClash(sesiId);
+    ada = (await cariById(sesiId, guruId)) ?? ada;
   }
 
   const daftarSoal = await ambilSoalKuis(ada.kuisId);
@@ -320,6 +326,27 @@ export async function ambilStatusLive(sesiId, guruId) {
     menjawabPerSoal[r.soalId] = Number(r.jumlah) || 0;
   }
 
+  const [distRows] = await pool.query(
+    `SELECT j.soal_id AS soalId, o.huruf, j.benar, COUNT(*) AS jumlah
+     FROM jawaban j
+     LEFT JOIN opsi o ON o.id = j.opsi_id
+     WHERE j.sesi_id = ?
+     GROUP BY j.soal_id, o.huruf, j.benar`,
+    [sesiId]
+  );
+  const distribusiOpsi = {};
+  for (const d of distRows) {
+    if (!distribusiOpsi[d.soalId]) {
+      distribusiOpsi[d.soalId] = { A: 0, B: 0, C: 0, D: 0, benar: 0, salah: 0 };
+    }
+    const jml = Number(d.jumlah) || 0;
+    if (d.huruf && Object.hasOwn(distribusiOpsi[d.soalId], d.huruf)) {
+      distribusiOpsi[d.soalId][d.huruf] += jml;
+    }
+    if (d.benar) distribusiOpsi[d.soalId].benar += jml;
+    else distribusiOpsi[d.soalId].salah += jml;
+  }
+
   const papan =
     ada.template === 'rebut_sawah' ? await ambilPapanSawah(sesiId, guruId) : [];
 
@@ -335,6 +362,7 @@ export async function ambilStatusLive(sesiId, guruId) {
       tereliminasi: Boolean(p.tereliminasi),
     })),
     menjawabPerSoal,
+    distribusiOpsi,
     papan,
   };
 }
@@ -393,6 +421,9 @@ export async function prosesAksiHost(sesiId, guruId, payload = {}) {
       "UPDATE sesi SET status = 'selesai', selesai_at = COALESCE(selesai_at, NOW()) WHERE id = ? AND guru_id = ?",
       [sesiId, guruId]
     );
+  }
+  if (stBaru.fase === 'soal' && !stBaru.jeda) {
+    jadwalkanAutoRevealSpeedClash(sesiId, hitungSisaDetik(stBaru), cekAutoRevealSpeedClash);
   }
   return ambilStatusLive(sesiId, guruId);
 }

@@ -2,6 +2,7 @@ import { pool } from '../config/db.js';
 import {
   ambilAtauBuatState,
   catatSuaraTim,
+  hitungSisaDetik,
   jadwalkanAutoTimeoutSawah,
   pilihPetakSawahLive,
   selesaikanGiliranSawah,
@@ -12,6 +13,7 @@ import {
   cekAutoTimeoutSawah,
   petakValidUntukTim,
 } from '../realtime/sawahService.js';
+import { cekAutoRevealSpeedClash } from '../realtime/speedClashService.js';
 
 async function ambilSoalKuisSiswa(kuisId) {
   const [soalRows] = await pool.query(
@@ -143,6 +145,7 @@ export async function gabungSesi(siswaId, kelasId, kodeRoom) {
 
 export async function ambilStateSesiSiswa(sesiId, siswaId) {
   await cekAutoTimeoutSawah(sesiId);
+  await cekAutoRevealSpeedClash(sesiId);
 
   const [sesiRows] = await pool.query(
     `SELECT s.id, s.kelas_id, s.kuis_id, s.nama, s.template, s.mode, s.kode_room, s.status,
@@ -252,6 +255,8 @@ export async function ambilStateSesiSiswa(sesiId, siswaId) {
 }
 
 export async function jawabSesi(sesiId, siswaId, { soalId, opsiId, isian, waktuMs }) {
+  await cekAutoRevealSpeedClash(sesiId);
+
   const [sesiRows] = await pool.query(
     'SELECT id, kuis_id, template, mode, status FROM sesi WHERE id = ? LIMIT 1',
     [sesiId]
@@ -270,6 +275,27 @@ export async function jawabSesi(sesiId, siswaId, { soalId, opsiId, isian, waktuM
     return { error: 'Siswa belum bergabung ke sesi ini.', status: 403 };
   }
   const sebelumnyaEliminasi = Boolean(pesertaRows[0].tereliminasi);
+
+  if (sesi.template === 'speed_clash') {
+    const soalDaftar = await ambilSoalKuisSiswa(sesi.kuis_id);
+    const st = ambilAtauBuatState(sesi, soalDaftar);
+    if (st.fase === 'menunggu') {
+      return { error: 'Permainan belum dimulai oleh guru.', status: 409 };
+    }
+    if (st.fase !== 'soal') {
+      return { error: 'Waktu menjawab sudah habis atau kunci sudah dibuka.', status: 409 };
+    }
+    if (st.jeda) {
+      return { error: 'Permainan sedang dijeda oleh guru.', status: 409 };
+    }
+    if (hitungSisaDetik(st) <= 0) {
+      await cekAutoRevealSpeedClash(sesiId);
+      return { error: 'Waktu menjawab soal ini telah habis.', status: 409 };
+    }
+    if (st.soalAktifId && Number(soalId) !== Number(st.soalAktifId)) {
+      return { error: 'Soal ini sudah tidak aktif.', status: 409 };
+    }
+  }
 
   const [soalRows] = await pool.query(
     'SELECT id, tipe, durasi_detik, pembahasan FROM soal WHERE id = ? AND kuis_id = ? LIMIT 1',
@@ -350,6 +376,10 @@ export async function jawabSesi(sesiId, siswaId, { soalId, opsiId, isian, waktuM
     'UPDATE peserta_sesi SET poin = poin + ?, tereliminasi = ? WHERE sesi_id = ? AND siswa_id = ?',
     [poinTambahan, statusEliminasiBaru, sesiId, siswaId]
   );
+
+  if (sesi.template === 'speed_clash') {
+    await cekAutoRevealSpeedClash(sesiId, true);
+  }
 
   const [peringkatRows] = await pool.query(
     'SELECT siswa_id, poin FROM peserta_sesi WHERE sesi_id = ? ORDER BY poin DESC, id ASC',

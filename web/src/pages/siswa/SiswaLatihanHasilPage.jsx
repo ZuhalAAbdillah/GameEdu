@@ -83,7 +83,7 @@ export default function SiswaLatihanHasilPage() {
             {percobaan.kuis_judul} · {jumlahBenar} dari {totalJawab} benar
           </div>
           <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 3 }}>
-            +{jumlahBenar * 20} poin latihan mandiri
+            Akurasi {percobaan.skor}% · Tersimpan ke riwayat latihan
           </div>
         </div>
       </section>

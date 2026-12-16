@@ -7,10 +7,8 @@ import Leaderboard from '../../components/arena/Leaderboard.jsx';
 import ModalQrRoom from '../../components/guru/ModalQrRoom.jsx';
 import { useArena } from '../../hooks/useArena.js';
 import {
-  PAKAI_DUMMY,
   ambilStatusLiveSesi,
   kirimAksiHostSesi,
-  tambahPoinPesertaSesi,
   ubahStatusSesi,
 } from '../../services/api.js';
 import { hubungkanRoomRealtime } from '../../services/socket.js';
@@ -18,30 +16,35 @@ import { hubungkanRoomRealtime } from '../../services/socket.js';
 export default function SpeedClashPage() {
   const navigate = useNavigate();
   const { kodeRoom } = useParams();
-  const { sesi, soalSesi, siswaKelas, memuat, error } = useArena(kodeRoom);
+  const { sesi, soalSesi, memuat, error } = useArena(kodeRoom);
 
+  const [fase, setFase] = useState('menunggu');
   const [indeks, setIndeks] = useState(0);
   const [sisaDetik, setSisaDetik] = useState(30);
   const [jeda, setJeda] = useState(false);
   const [jawabanTerbuka, setJawabanTerbuka] = useState(false);
-  const [tampilPodium, setTampilPodium] = useState(false);
   const [tampilQr, setTampilQr] = useState(false);
-  const [statusLive, setStatusLive] = useState({ peserta: [], menjawabPerSoal: {} });
+  const [statusLive, setStatusLive] = useState({
+    peserta: [],
+    menjawabPerSoal: {},
+    distribusiOpsi: {},
+  });
 
   const terapkanStatusServer = useCallback((res) => {
     if (!res) return;
     setStatusLive({
       peserta: res.peserta ?? [],
       menjawabPerSoal: res.menjawabPerSoal ?? {},
+      distribusiOpsi: res.distribusiOpsi ?? {},
     });
     if (res.state) {
+      setFase(res.state.fase || 'menunggu');
       setIndeks(Number(res.state.indeksSoal) || 0);
       setSisaDetik(Number(res.state.sisaDetik) || 0);
       setJeda(Boolean(res.state.jeda));
       setJawabanTerbuka(
         Boolean(res.state.kunciTerbuka) || res.state.fase === 'kunci'
       );
-      setTampilPodium(res.state.fase === 'selesai');
     }
   }, []);
 
@@ -57,7 +60,7 @@ export default function SpeedClashPage() {
     };
     muatStatus();
     const tutupSocket = hubungkanRoomRealtime(sesi.kodeRoom || kodeRoom, 'guru', muatStatus);
-    const idPoll = window.setInterval(muatStatus, 1500);
+    const idPoll = window.setInterval(muatStatus, 1000);
     return () => {
       aktif = false;
       tutupSocket();
@@ -68,31 +71,12 @@ export default function SpeedClashPage() {
   const soalAktif = soalSesi[indeks];
   const durasiAwal = Number(soalAktif?.durasiDetik) || 30;
   const adalahTerakhir = indeks + 1 >= soalSesi.length;
+  const tampilPodium = fase === 'selesai';
+  const sedangLobby = fase === 'menunggu';
 
   const jalankanAksi = useCallback(
     async (aksi) => {
       if (!sesi?.id) return;
-      if (PAKAI_DUMMY) {
-        if (aksi === 'jeda') setJeda((p) => !p);
-        else if (aksi === 'buka_jawaban') setJawabanTerbuka((p) => !p);
-        else if (aksi === 'lanjut_soal') {
-          if (adalahTerakhir) setTampilPodium(true);
-          else {
-            const nextIdx = indeks + 1;
-            setIndeks(nextIdx);
-            setSisaDetik(Number(soalSesi[nextIdx]?.durasiDetik) || 30);
-            setJawabanTerbuka(false);
-            setJeda(false);
-          }
-        } else if (aksi === 'ulang') {
-          setIndeks(0);
-          setSisaDetik(Number(soalSesi[0]?.durasiDetik) || 30);
-          setJeda(false);
-          setJawabanTerbuka(false);
-          setTampilPodium(false);
-        }
-        return;
-      }
       try {
         const res = await kirimAksiHostSesi(sesi.id, { aksi });
         terapkanStatusServer(res);
@@ -100,12 +84,18 @@ export default function SpeedClashPage() {
         // abaikan bila koneksi terganggu sementara
       }
     },
-    [sesi, adalahTerakhir, indeks, soalSesi, terapkanStatusServer]
+    [sesi, terapkanStatusServer]
   );
 
   useEffect(() => {
     function handleKey(e) {
       if (tampilQr || tampilPodium || !soalAktif) return;
+      if (sedangLobby && e.key === 'Enter') {
+        e.preventDefault();
+        jalankanAksi('mulai');
+        return;
+      }
+      if (sedangLobby) return;
       if (e.code === 'Space') {
         e.preventDefault();
         jalankanAksi('jeda');
@@ -116,7 +106,7 @@ export default function SpeedClashPage() {
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [tampilQr, tampilPodium, soalAktif, jawabanTerbuka, jalankanAksi]);
+  }, [tampilQr, tampilPodium, sedangLobby, soalAktif, jawabanTerbuka, jalankanAksi]);
 
   if (memuat) {
     return (
@@ -143,23 +133,21 @@ export default function SpeedClashPage() {
     );
   }
 
-  const petaPoinLive = new Map(
-    (statusLive.peserta ?? []).map((p) => [p.id, p])
-  );
-  const siswaDenganSkor = siswaKelas.map((s) => {
-    const live = petaPoinLive.get(s.id);
-    return {
-      ...s,
-      poin: live ? Number(live.poin) || 0 : 0,
-      tereliminasi: Boolean(live?.tereliminasi),
-    };
-  });
-  const peringkatTop5 = [...siswaDenganSkor]
+  const pesertaMasuk = statusLive.peserta ?? [];
+  const peringkatTop5 = [...pesertaMasuk]
     .sort((a, b) => b.poin - a.poin)
     .slice(0, 5);
 
-  const totalSiswa = Math.max(statusLive.peserta?.length || 0, siswaKelas.length);
+  const totalSiswa = pesertaMasuk.length;
   const sudahMenjawab = Number(statusLive.menjawabPerSoal?.[soalAktif.id]) || 0;
+  const distribusiAktif = statusLive.distribusiOpsi?.[soalAktif.id] ?? {
+    A: 0,
+    B: 0,
+    C: 0,
+    D: 0,
+    benar: 0,
+    salah: 0,
+  };
 
   const kunciOpsi = (soalAktif.opsi ?? []).find((o) => o.isKunci);
   const teksKunci =
@@ -168,15 +156,6 @@ export default function SpeedClashPage() {
       : kunciOpsi
         ? `${kunciOpsi.huruf}. ${kunciOpsi.teks}`
         : '-';
-
-  async function handleTambahPoinSiswa(siswaId, tambahan = 100) {
-    try {
-      const res = await tambahPoinPesertaSesi(sesi.id, siswaId, tambahan);
-      terapkanStatusServer(res);
-    } catch {
-      // abaikan bila gagal
-    }
-  }
 
   async function handleSelesaikanSesi() {
     try {
@@ -208,7 +187,9 @@ export default function SpeedClashPage() {
 
           <div className="sb-topbar-kanan">
             <div className="sb-nomor-soal">
-              Soal {indeks + 1} / {soalSesi.length}
+              {sedangLobby
+                ? `Lobby · ${totalSiswa} pemain`
+                : `Soal ${indeks + 1} / ${soalSesi.length}`}
             </div>
             <button
               type="button"
@@ -222,7 +203,54 @@ export default function SpeedClashPage() {
           </div>
         </header>
 
-        {tampilPodium ? (
+        {sedangLobby ? (
+          <section className="sb-podium-kartu" aria-label="Lobby peserta Speed Clash">
+            <div className="sb-label-bagian">
+              Lobby Speed Clash · {soalSesi.length} soal siap dimainkan
+            </div>
+            <h1 className="sb-judul">Menunggu siswa masuk ke room</h1>
+            <p className="sb-sub">
+              Minta siswa membuka menu <strong>Gabung</strong> di HP lalu masukkan kode room{' '}
+              <strong>{sesi.kodeRoom}</strong> atau pindai QR Room.
+            </p>
+
+            <div className="sb-podium-grid">
+              {pesertaMasuk.length === 0 ? (
+                <div className="sb-podium-slot" style={{ gridColumn: '1 / -1' }}>
+                  <div className="sb-podium-nama">Belum ada siswa yang masuk</div>
+                  <div className="sb-podium-poin">
+                    Peserta yang bergabung otomatis muncul secara realtime di sini.
+                  </div>
+                </div>
+              ) : (
+                pesertaMasuk.map((p, idx) => (
+                  <div key={p.id} className="sb-podium-slot">
+                    <div className="sb-podium-peringkat">#{idx + 1} · Tim {p.tim}</div>
+                    <div className="sb-podium-nama">{p.nama}</div>
+                    <div className="sb-podium-poin">Siap bertanding</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="sb-podium-aksi">
+              <button
+                type="button"
+                className="btn-sb-outline"
+                onClick={() => setTampilQr(true)}
+              >
+                Tampilkan QR Room
+              </button>
+              <button
+                type="button"
+                className="btn-sb-oranye"
+                onClick={() => jalankanAksi('mulai')}
+              >
+                Mulai permainan →
+              </button>
+            </div>
+          </section>
+        ) : tampilPodium ? (
           <section className="sb-podium-kartu" aria-label="Podium pemenang">
             <div className="sb-label-bagian">Sesi selesai · Podium Speed Clash</div>
             <h1 className="sb-judul">
@@ -322,25 +350,28 @@ export default function SpeedClashPage() {
 
               <Leaderboard judul="Papan peringkat" daftar={peringkatTop5} />
 
-              {jawabanTerbuka && siswaDenganSkor.length > 0 && (
+              {jawabanTerbuka && (
                 <div className="sb-kartu">
-                  <div className="sb-label-bagian">Beri poin tambahan</div>
+                  <div className="sb-label-bagian">Rekap jawaban soal ini</div>
                   <div className="sb-award-list">
-                    {siswaDenganSkor.map((s) => (
-                      <div key={s.id} className="sb-award-baris">
-                        <span className="sb-rank-nama">
-                          {s.nama}
-                          {s.tereliminasi ? ' (Revival)' : ''}
+                    <div className="sb-award-baris">
+                      <span className="sb-rank-nama">Jawaban benar</span>
+                      <strong>{distribusiAktif.benar} siswa</strong>
+                    </div>
+                    <div className="sb-award-baris">
+                      <span className="sb-rank-nama">Belum tepat</span>
+                      <strong>{distribusiAktif.salah} siswa</strong>
+                    </div>
+                    {soalAktif.tipe !== 'isian' && (
+                      <div className="sb-award-baris" style={{ fontSize: 12, opacity: 0.85 }}>
+                        <span>
+                          A: {distribusiAktif.A} · B: {distribusiAktif.B}
+                          {(soalAktif.opsi?.length ?? 0) > 2
+                            ? ` · C: ${distribusiAktif.C} · D: ${distribusiAktif.D}`
+                            : ''}
                         </span>
-                        <button
-                          type="button"
-                          className="btn-sb-kecil"
-                          onClick={() => handleTambahPoinSiswa(s.id, 100)}
-                        >
-                          +100
-                        </button>
                       </div>
-                    ))}
+                    )}
                   </div>
                 </div>
               )}

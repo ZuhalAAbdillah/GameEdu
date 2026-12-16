@@ -13,6 +13,7 @@ export const SUDUT_TIM = {
 
 const ruangAktif = new Map();
 const timerDiskusi = new Map();
+const timerSpeedClash = new Map();
 
 export function normalisasiTimAktif(daftarTim = []) {
   const unik = new Set(
@@ -40,6 +41,29 @@ export function bersihkanTimerSawah(sesiId) {
     clearTimeout(existing);
     timerDiskusi.delete(id);
   }
+}
+
+export function bersihkanTimerSpeedClash(sesiId) {
+  const id = Number(sesiId);
+  const existing = timerSpeedClash.get(id);
+  if (existing) {
+    clearTimeout(existing);
+    timerSpeedClash.delete(id);
+  }
+}
+
+export function jadwalkanAutoRevealSpeedClash(sesiId, durasiDetik, callback) {
+  const id = Number(sesiId);
+  bersihkanTimerSpeedClash(id);
+  const ms = Math.max(1000, Number(durasiDetik) * 1000 + 350);
+  const handle = setTimeout(() => {
+    timerSpeedClash.delete(id);
+    if (typeof callback === 'function') {
+      Promise.resolve(callback(id)).catch(() => {});
+    }
+  }, ms);
+  if (typeof handle.unref === 'function') handle.unref();
+  timerSpeedClash.set(id, handle);
 }
 
 export function jadwalkanAutoTimeoutSawah(sesiId, durasiDetik, callback) {
@@ -95,7 +119,7 @@ function buatStateAwal(sesi, daftarSoal = [], timAktifInput = null) {
   return {
     sesiId: sesi.id,
     template: 'speed_clash',
-    fase: sesi.status === 'selesai' ? 'selesai' : 'soal',
+    fase: sesi.status === 'selesai' ? 'selesai' : 'menunggu',
     indeksSoal: 0,
     totalSoal: daftarSoal.length,
     soalAktifId: soalPertama?.id ?? null,
@@ -205,6 +229,7 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
   if (aksi === 'jeda') {
     if (st.fase !== 'soal') return st;
     if (!st.jeda) {
+      bersihkanTimerSpeedClash(sesi.id);
       st.sisaSaatJeda = hitungSisaDetik(st);
       st.jeda = true;
     } else {
@@ -218,10 +243,11 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
 
   if (aksi === 'buka_jawaban') {
     if (st.fase === 'soal') {
+      bersihkanTimerSpeedClash(sesi.id);
       st.sisaSaatJeda = hitungSisaDetik(st);
       st.kunciTerbuka = true;
       st.fase = 'kunci';
-    } else if (st.fase === 'kunci') {
+    } else if (st.fase === 'kunci' && st.sisaSaatJeda > 0) {
       st.kunciTerbuka = false;
       st.fase = 'soal';
       st.durasiDetik = Math.max(1, st.sisaSaatJeda);
@@ -232,6 +258,10 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
   }
 
   if (aksi === 'lanjut_soal') {
+    bersihkanTimerSpeedClash(sesi.id);
+    if (st.fase === 'menunggu') {
+      return jalankanAksiSpeedClash(sesi, daftarSoal, { aksi: 'mulai' });
+    }
     if (st.indeksSoal + 1 >= daftarSoal.length) {
       st.fase = 'selesai';
       st.kunciTerbuka = true;
@@ -253,6 +283,7 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
   }
 
   if (aksi === 'selesai') {
+    bersihkanTimerSpeedClash(sesi.id);
     st.fase = 'selesai';
     st.kunciTerbuka = true;
     st.versi += 1;
@@ -260,6 +291,7 @@ export function jalankanAksiSpeedClash(sesi, daftarSoal, { aksi }) {
   }
 
   if (aksi === 'ulang') {
+    bersihkanTimerSpeedClash(sesi.id);
     const baru = buatStateAwal({ ...sesi, status: 'berlangsung' }, daftarSoal);
     baru.versi = st.versi + 1;
     ruangAktif.set(Number(sesi.id), baru);
@@ -433,5 +465,6 @@ export function jalankanAksiSawahHost(sesi, daftarSoal, { aksi, baris, kolom }, 
 
 export function resetStateSesi(sesiId) {
   bersihkanTimerSawah(sesiId);
+  bersihkanTimerSpeedClash(sesiId);
   ruangAktif.delete(Number(sesiId));
 }

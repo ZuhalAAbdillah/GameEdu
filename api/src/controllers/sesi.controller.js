@@ -133,7 +133,26 @@ export async function aksiHost(req, res) {
       petak: status.papan,
       timGiliran: status.state.timGiliran,
     });
+  } else if (aksi === 'mulai') {
+    siarkanKeRoom(status.sesi.kodeRoom, EVENTS.GAME_START, {
+      sesiId: status.sesi.id,
+    });
+    siarkanKeRoom(status.sesi.kodeRoom, EVENTS.QUESTION_SHOW, {
+      nomor: (status.state.indeksSoal ?? 0) + 1,
+      soalId: status.state.soalAktifId,
+      durasiDetik: status.state.durasiDetik,
+    });
+  } else if (aksi === 'lanjut_soal') {
+    siarkanKeRoom(status.sesi.kodeRoom, EVENTS.QUESTION_SHOW, {
+      nomor: (status.state.indeksSoal ?? 0) + 1,
+      soalId: status.state.soalAktifId,
+      durasiDetik: status.state.durasiDetik,
+    });
   } else if (aksi === 'buka_jawaban') {
+    siarkanKeRoom(status.sesi.kodeRoom, EVENTS.ANSWER_REVEAL, {
+      sesiId: status.sesi.id,
+      soalId: status.state.soalAktifId,
+    });
     siarkanKeRoom(status.sesi.kodeRoom, EVENTS.LEADERBOARD_UPDATE, status.peserta);
   }
   return res.json({ data: status, pesan: 'Status permainan diperbarui.' });

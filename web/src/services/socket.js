@@ -44,8 +44,10 @@ export function hubungkanRoomRealtime(kodeRoom, peran = 'guru', onSync = null) {
 
   socket.on(EVENT_ARENA.ROOM_SYNC, picuSync);
   socket.on(EVENT_ARENA.PLAYER_JOINED, picuSync);
+  socket.on(EVENT_ARENA.GAME_START, picuSync);
   socket.on(EVENT_ARENA.QUESTION_SHOW, picuSync);
   socket.on(EVENT_ARENA.ANSWER_COUNT, picuSync);
+  socket.on(EVENT_ARENA.ANSWER_REVEAL, picuSync);
   socket.on(EVENT_ARENA.LEADERBOARD_UPDATE, picuSync);
   socket.on(EVENT_ARENA.SAWAH_UPDATE, picuSync);
   socket.on(EVENT_ARENA.GAME_END, picuSync);

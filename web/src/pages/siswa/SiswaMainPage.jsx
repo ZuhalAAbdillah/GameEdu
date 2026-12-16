@@ -81,7 +81,7 @@ export default function SiswaMainPage() {
     };
     sinkron();
     const tutupSocket = hubungkanRoomRealtime(kodeRoom, 'siswa', sinkron);
-    const idPoll = window.setInterval(sinkron, 1500);
+    const idPoll = window.setInterval(sinkron, 1000);
     return () => {
       aktif = false;
       tutupSocket();
@@ -115,6 +115,56 @@ export default function SiswaMainPage() {
   }
 
   const { state, soalAktif, jawabanSaya, kunciTerbukaDetail, poinSesi, peringkat, tereliminasi, peringkatTop5 } = live;
+
+  // Fase Lobby: menunggu guru memulai permainan dari Smartboard
+  if (state.fase === 'menunggu') {
+    return (
+      <div className="m-live-wrap">
+        <div className="m-live-meta">
+          <span>Lobby · Room {kodeRoom}</span>
+          <Link to="/siswa/beranda" className="m-btn-kembali-gelap">
+            Keluar
+          </Link>
+        </div>
+
+        <section className="m-live-soal-card">
+          <p className="m-live-soal-teks">Kamu sudah masuk ke arena!</p>
+          <div className="m-live-soal-sub">
+            {live.sesi?.kuis_judul} · {state.totalSoal} soal · Menunggu guru menekan{' '}
+            <strong>Mulai permainan</strong> di Smartboard.
+          </div>
+        </section>
+
+        <div className="m-hasil-bahas">
+          <span className="m-hasil-stat-label">
+            Pemain di room ({live.totalPeserta ?? (peringkatTop5?.length || 1)})
+          </span>
+          {(peringkatTop5 ?? []).map((p, i) => (
+            <div
+              key={p.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 13.5,
+                padding: '4px 0',
+              }}
+            >
+              <span>
+                #{i + 1} {p.nama}
+              </span>
+              <span style={{ opacity: 0.8 }}>Tim {p.tim}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="dolan-spacer" />
+
+        <p className="m-live-hint">
+          Layar akan otomatis berpindah ke Soal 1 begitu permainan dimulai.
+        </p>
+      </div>
+    );
+  }
 
   // Fase selesai: Podium sinkron dengan Smartboard
   if (state.fase === 'selesai') {

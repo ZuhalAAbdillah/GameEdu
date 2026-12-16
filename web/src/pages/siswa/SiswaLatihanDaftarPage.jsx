@@ -6,7 +6,11 @@ import {
   ambilDaftarLatihanSiswa,
 } from '../../services/api.js';
 
-const FILTER_TOPIK = ['Semua', 'Pemrograman Web', 'Basis Data', 'Algoritma'];
+function labelTopikKuis(kuis) {
+  const bab = String(kuis?.bab || '').trim();
+  if (bab.includes('·')) return bab.split('·').slice(1).join('·').trim();
+  return bab || kuis?.mapel || 'Informatika';
+}
 
 export default function SiswaLatihanDaftarPage() {
   const navigate = useNavigate();
@@ -35,10 +39,14 @@ export default function SiswaLatihanDaftarPage() {
     };
   }, []);
 
+  const daftarFilter = [
+    'Semua',
+    ...Array.from(new Set(daftarKuis.map((k) => labelTopikKuis(k)))),
+  ];
+
   const kuisTersaring = daftarKuis.filter((k) => {
     if (filterAktif === 'Semua') return true;
-    const gabung = `${k.judul} ${k.bab} ${k.mapel}`.toLowerCase();
-    return gabung.includes(filterAktif.toLowerCase());
+    return labelTopikKuis(k) === filterAktif;
   });
 
   const latihanTerakhir = riwayat[0] ?? null;
@@ -56,7 +64,7 @@ export default function SiswaLatihanDaftarPage() {
         </div>
 
         <div className="m-filter-row" role="tablist" aria-label="Filter topik latihan">
-          {FILTER_TOPIK.map((topik) => (
+          {daftarFilter.map((topik) => (
             <button
               key={topik}
               type="button"
@@ -81,7 +89,7 @@ export default function SiswaLatihanDaftarPage() {
         {kuisLanjut && (
           <section className="m-banner-lanjut" aria-label="Lanjutkan latihan terakhir">
             <div style={{ fontSize: 11.5, opacity: 0.88 }}>
-              Lanjutkan latihan terakhir
+              {latihanTerakhir ? 'Latihan terakhir kamu' : 'Siap mulai latihan'}
             </div>
             <div style={{ fontSize: 18, fontWeight: 700 }}>{kuisLanjut.judul}</div>
             <div className="m-lanjut-bar-row">
@@ -89,18 +97,22 @@ export default function SiswaLatihanDaftarPage() {
                 <div
                   className="m-lanjut-fill"
                   style={{
-                    width: `${Math.max(25, Number(latihanTerakhir?.skor) || 60)}%`,
+                    width: `${latihanTerakhir ? Number(latihanTerakhir.skor) || 0 : 0}%`,
                   }}
                 />
               </div>
-              <span>{kuisLanjut.jumlah_soal} soal</span>
+              <span>
+                {latihanTerakhir
+                  ? `Skor ${latihanTerakhir.skor}% · ${kuisLanjut.jumlah_soal} soal`
+                  : `${kuisLanjut.jumlah_soal} soal`}
+              </span>
             </div>
             <button
               type="button"
               className="m-btn-putih-penuh"
               onClick={() => navigate(`/siswa/latihan/${kuisLanjut.id}`)}
             >
-              Lanjutkan
+              {latihanTerakhir ? 'Latihan lagi' : 'Mulai latihan'}
             </button>
           </section>
         )}
