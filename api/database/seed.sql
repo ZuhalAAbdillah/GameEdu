@@ -52,7 +52,7 @@ INSERT INTO opsi (id, soal_id, huruf, teks, is_kunci) VALUES
 (32, 3, 'B', 'push()', FALSE),
 (33, 3, 'C', 'filter()', TRUE),
 (34, 3, 'D', 'pop()', FALSE),
-(41, 4, 'K', 'e.preventDefault()', TRUE),
+(41, 4, 'A', 'e.preventDefault()', TRUE),
 (51, 5, 'A', 'Benar', FALSE),
 (52, 5, 'B', 'Salah', TRUE),
 (61, 6, 'A', 'Reducer tidak bisa membaca JSON', FALSE),

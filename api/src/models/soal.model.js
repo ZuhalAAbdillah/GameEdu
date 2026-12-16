@@ -66,7 +66,7 @@ export async function simpan({
     if (tipe === 'isian') {
       await conn.query(
         'INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)',
-        [soalId, 'K', kunciIsian.trim(), true]
+        [soalId, 'A', kunciIsian.trim(), true]
       );
     } else {
       for (const o of opsi) {
@@ -119,7 +119,7 @@ export async function ubah(
       await conn.query('DELETE FROM opsi WHERE soal_id = ?', [id]);
       await conn.query(
         'INSERT INTO opsi (soal_id, huruf, teks, is_kunci) VALUES (?, ?, ?, ?)',
-        [id, 'K', kunciIsian.trim(), true]
+        [id, 'A', kunciIsian.trim(), true]
       );
     } else if (Array.isArray(opsi)) {
       await conn.query('DELETE FROM opsi WHERE soal_id = ?', [id]);
