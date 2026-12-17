@@ -17,10 +17,11 @@ Aplikasi **DOLAN (Digital Olah Logika Ajar Nusantara)** — platform kuis intera
 | 2 | **Achsan Wicaksono** ([@MACHSANWICAKSONO](https://github.com/MACHSANWICAKSONO)) | *diisi via PR* | `feat/achsan` | Anggota | Pengujian fungsional & dukungan dokumentasi / presentasi. |
 | 3 | **Rezal Permadi** ([@REZALPERMADI](https://github.com/REZALPERMADI)) | *diisi via PR* | `feat/rezal` | Anggota | Pengujian fungsional & dukungan dokumentasi / presentasi. |
 | 4 | **Yoga Pradika** ([@Yogapradika](https://github.com/Yogapradika)) | *diisi via PR* | `feat/yoga` | Anggota | Pengujian fungsional & dukungan dokumentasi / presentasi. |
+| 5 | **Mustofa** ([@mustofa717](https://github.com/mustofa717)) | *diisi via PR* | `feat/mustofa` | Anggota | Pengujian fungsional & dukungan dokumentasi / presentasi. |
 
 ### Alur Kerja Branch
 - **`main`**: Branch utama produksi & sumber auto-deploy GitHub Pages (dikelola oleh Lead Developer).
-- **`feat/achsan`**, **`feat/rezal`**, **`feat/yoga`**: Branch kontribusi masing-masing anggota untuk mengirim perubahan melalui **Pull Request → `main`**.
+- **`feat/achsan`**, **`feat/rezal`**, **`feat/yoga`**, **`feat/mustofa`**: Branch kontribusi masing-masing anggota untuk mengirim perubahan melalui **Pull Request → `main`**.
 
 ---
 
