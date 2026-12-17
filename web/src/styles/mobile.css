@@ -1631,6 +1631,21 @@
   margin-top: auto;
 }
 
+.m-podium-dua {
+  grid-template-columns: repeat(2, minmax(0, 148px));
+  justify-content: center;
+  gap: 14px;
+}
+
+.m-filter-row {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
 /* Responsif penuh di HP */
 @media (max-width: 520px) {
   .m-viewport {
@@ -1643,5 +1658,163 @@
     min-height: 100dvh;
     border-radius: 0;
     box-shadow: none;
+    overflow: visible;
+  }
+
+  .m-body {
+    overflow-y: visible;
+    padding: 18px 16px 24px;
+    gap: 16px;
+  }
+
+  .m-body-nav {
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+
+  .m-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+  }
+
+  .m-splash {
+    padding: 28px 18px calc(24px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  .m-splash-logo {
+    width: 64px;
+    height: 64px;
+  }
+
+  .m-splash-title {
+    font-size: 24px;
+  }
+
+  .m-splash-sub {
+    font-size: 13.5px;
+  }
+
+  .m-card-live {
+    padding: 16px;
+  }
+
+  .m-live-judul {
+    font-size: 17px;
+  }
+
+  .m-grid-kpi {
+    gap: 8px;
+  }
+
+  .m-kpi {
+    padding: 12px 10px;
+    border-radius: 14px;
+  }
+
+  .m-kpi-label {
+    font-size: 10.5px;
+  }
+
+  .m-kpi-angka {
+    font-size: 20px;
+  }
+
+  .m-kpi-foot {
+    font-size: 10px;
+  }
+
+  .m-live-wrap,
+  .m-hasil-wrap,
+  .m-gabung-wrap,
+  .m-latihan-wrap,
+  .m-ringkas-wrap {
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .m-live-soal-teks {
+    font-size: 16.5px;
+    line-height: 1.4;
+  }
+
+  .m-live-opsi-btn {
+    min-height: 118px;
+    padding: 12px;
+  }
+
+  .m-sawah-wrap {
+    padding: 14px 14px calc(22px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  .m-kapten-banner {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .m-sawah-papan-mini .sawah-papan-bingkai {
+    padding: 7px;
+    border-width: 3px;
+  }
+
+  .m-sawah-papan-mini .sawah-papan {
+    gap: 4px;
+  }
+
+  .m-sawah-papan-mini .sawah-bendera {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .m-sawah-papan-mini .sawah-nilai {
+    font-size: 8.5px;
+    padding: 1px 3px;
+    white-space: nowrap;
+  }
+
+  .m-profil-stats {
+    gap: 8px;
+  }
+
+  .m-profil-stat {
+    padding: 12px 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  .m-body {
+    padding: 16px 13px 20px;
+  }
+
+  .m-body-nav {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .m-grid-kpi {
+    gap: 6px;
+  }
+
+  .m-kpi {
+    padding: 10px 8px;
+  }
+
+  .m-kpi-angka {
+    font-size: 18px;
+  }
+
+  .m-live-opsi-btn {
+    min-height: 102px;
+    padding: 10px;
+  }
+
+  .m-nav-item {
+    font-size: 10.5px;
+    gap: 3px;
   }
 }

@@ -1451,10 +1451,39 @@
 }
 
 @media (max-width: 640px) {
+  .halaman-login,
+  .sb-halaman,
+  .sawah-halaman {
+    padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .login-topbar,
+  .sb-topbar,
+  .sawah-judul-baris,
+  .sawah-aksi-baris {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .login-judul {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .login-sub {
+    font-size: 14px;
+  }
+
+  .login-kartu-form {
+    padding: 20px 16px;
+    border-radius: 20px;
+  }
+
   .login-kartu-qr {
     flex-direction: column;
     text-align: center;
-    padding: 24px 20px;
+    padding: 22px 16px;
+    border-radius: 20px;
   }
 
   .login-kode-baris,
@@ -1473,16 +1502,17 @@
   }
 
   .sb-grid-opsi,
-  .sawah-opsi-grid {
+  .sawah-opsi-grid,
+  .sb-podium-grid {
     grid-template-columns: 1fr;
   }
 
   .sb-kotak-soal {
-    padding: 24px 20px;
-    min-height: 220px;
+    padding: 22px 16px;
+    min-height: 200px;
   }
 
   .sb-soal-besar {
-    font-size: 24px;
+    font-size: 22px;
   }
 }

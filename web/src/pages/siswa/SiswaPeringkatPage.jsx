@@ -64,11 +64,11 @@ export default function SiswaPeringkatPage() {
   const daftarAktif =
     tab === 'siswa'
       ? daftarSiswa.map((s) => ({
-          id: s.id,
-          nama: s.id === profilSiswa.id ? `${namaPanggilan(s.nama)} (kamu)` : s.nama,
-          inisial: inisial(s.nama),
-          poin: Number(s.poin) || 0,
-        }))
+        id: s.id,
+        nama: s.id === profilSiswa.id ? `${namaPanggilan(s.nama)} (kamu)` : s.nama,
+        inisial: inisial(s.nama),
+        poin: Number(s.poin) || 0,
+      }))
       : daftarTim;
 
   const juara1 = daftarAktif[0];
@@ -164,7 +164,10 @@ export default function SiswaPeringkatPage() {
           <p className="m-page-sub">Memuat papan peringkat…</p>
         ) : (
           <>
-            <section className="m-podium" aria-label="Tiga besar">
+            <section
+              className={!juara3 && juara1 && juara2 ? 'm-podium m-podium-dua' : 'm-podium'}
+              aria-label="Peringkat teratas"
+            >
               <div className="m-podium-col">
                 {juara2 && (
                   <>
@@ -191,18 +194,16 @@ export default function SiswaPeringkatPage() {
                 )}
               </div>
 
-              <div className="m-podium-col">
-                {juara3 && (
-                  <>
-                    <div className="m-podium-av m-podium-av-3">
-                      {juara3.inisial}
-                    </div>
-                    <div className="m-podium-nama">{juara3.nama}</div>
-                    <div className="m-podium-poin">{juara3.poin} poin</div>
-                    <div className="m-podium-pilar m-pilar-3">3</div>
-                  </>
-                )}
-              </div>
+              {juara3 && (
+                <div className="m-podium-col">
+                  <div className="m-podium-av m-podium-av-3">
+                    {juara3.inisial}
+                  </div>
+                  <div className="m-podium-nama">{juara3.nama}</div>
+                  <div className="m-podium-poin">{juara3.poin} poin</div>
+                  <div className="m-podium-pilar m-pilar-3">3</div>
+                </div>
+              )}
             </section>
 
             <div className="m-list-latihan">
