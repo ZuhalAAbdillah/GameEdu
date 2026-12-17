@@ -3382,8 +3382,9 @@
 .tabel-aksi-baris {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .btn-aksi-lembut {
@@ -3392,10 +3393,15 @@
   color: var(--aksen-hover);
   font-size: 12.5px;
   font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-aksi-lembut:hover {
@@ -3408,20 +3414,27 @@
   color: var(--teal-gelap);
   font-size: 12.5px;
   font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pill-bloom-kecil {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Stat Angka Ringkas Sesi (3 Kolom) */
@@ -3469,12 +3482,17 @@
   border: 1px solid var(--garis-panel);
   background: #ffffff;
   color: var(--teks-utama);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
-  padding: 6px 13px;
-  border-radius: 10px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -3487,17 +3505,30 @@
   border: 1px solid #fecaca;
   background: #ffffff;
   color: var(--bahaya);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
-  padding: 6px 13px;
-  border-radius: 10px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.15s ease;
 }
 
 .btn-tabel-hapus:hover {
   background: var(--bahaya-muda);
+}
+
+.tabel-desain td:first-child {
+  min-width: 190px;
+}
+
+.tabel-desain td:not(:first-child) {
+  white-space: nowrap;
 }
 
 /* Panel Kiri & Toolbar Halaman Kelas & Siswa Sesuai Referensi */

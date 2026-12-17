@@ -36,31 +36,43 @@ export default function SiswaBerandaPage() {
 
   useEffect(() => {
     let aktif = true;
-    Promise.all([
-      ambilBerandaSiswa(),
-      ambilDaftarLatihanSiswa(),
-      ambilPeringkatSiswa(),
-    ])
-      .then(([dataBeranda, latihan, rank]) => {
-        if (!aktif) return;
-        setBeranda(dataBeranda);
-        setDaftarLatihan(Array.isArray(latihan) ? latihan : []);
-        const listSiswa = rank?.siswa ?? [];
-        const idx = listSiswa.findIndex((s) => s.id === profilSiswa.id);
-        setPeringkatSaya({
-          pos: idx >= 0 ? idx + 1 : 1,
-          total: Math.max(listSiswa.length, 1),
+    const muatData = () => {
+      Promise.all([
+        ambilBerandaSiswa(),
+        ambilDaftarLatihanSiswa(),
+        ambilPeringkatSiswa(),
+      ])
+        .then(([dataBeranda, latihan, rank]) => {
+          if (!aktif) return;
+          setBeranda(dataBeranda);
+          setDaftarLatihan(Array.isArray(latihan) ? latihan : []);
+          const listSiswa = rank?.siswa ?? [];
+          const idx = listSiswa.findIndex((s) => s.id === profilSiswa.id);
+          setPeringkatSaya({
+            pos: idx >= 0 ? idx + 1 : 1,
+            total: Math.max(listSiswa.length, 1),
+          });
+          setError('');
+        })
+        .catch((err) => {
+          if (aktif) setError(err.message || 'Gagal memuat beranda siswa.');
+        })
+        .finally(() => {
+          if (aktif) setMemuat(false);
         });
-        setError('');
-      })
-      .catch((err) => {
-        if (aktif) setError(err.message || 'Gagal memuat beranda siswa.');
-      })
-      .finally(() => {
-        if (aktif) setMemuat(false);
-      });
+    };
+
+    muatData();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') muatData();
+    }, 4000);
+    const onFokus = () => muatData();
+    window.addEventListener('focus', onFokus);
+
     return () => {
       aktif = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFokus);
     };
   }, [profilSiswa.id]);
 

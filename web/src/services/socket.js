@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
-import { PAKAI_DUMMY } from './api.js';
+import { PAKAI_DUMMY, tentukanUrlApi } from './api.js';
 
-const URL_API = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const URL_API = tentukanUrlApi();
 
 export const EVENT_ARENA = {
   ROOM_JOIN: 'room:join',

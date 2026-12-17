@@ -10,7 +10,26 @@ import {
   dummyJawaban,
 } from '../data/dummy.js';
 
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+export function tentukanUrlApi() {
+  const envUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+  if (typeof window === 'undefined') return envUrl;
+  try {
+    const parsed = new URL(envUrl);
+    const hostEnv = parsed.hostname;
+    const hostBrowser = window.location.hostname;
+    const envLokal = hostEnv === 'localhost' || hostEnv === '127.0.0.1';
+    const browserLokal = hostBrowser === 'localhost' || hostBrowser === '127.0.0.1';
+    if (envLokal && !browserLokal && hostBrowser) {
+      parsed.hostname = hostBrowser;
+      return parsed.origin;
+    }
+    return parsed.origin;
+  } catch {
+    return envUrl;
+  }
+}
+
+const BASE = tentukanUrlApi();
 export const PAKAI_DUMMY = import.meta.env.VITE_PAKAI_DUMMY === 'true';
 
 const KUNCI = {
@@ -84,6 +103,9 @@ async function panggil(url, opsi = {}) {
     json = teks ? JSON.parse(teks) : {};
   } catch {
     json = {};
+  }
+  if (res.status === 401 && !url.startsWith('/auth/')) {
+    localStorage.removeItem(KUNCI.token);
   }
   if (!res.ok) throw new Error(json.pesan || `Permintaan gagal (${res.status})`);
   return json.data;
@@ -835,6 +857,10 @@ async function panggilSiswa(url, opsi = {}) {
     json = teks ? JSON.parse(teks) : {};
   } catch {
     json = {};
+  }
+  if (res.status === 401 && !url.startsWith('/masuk')) {
+    localStorage.removeItem(KUNCI.tokenSiswa);
+    localStorage.removeItem(KUNCI.profilSiswa);
   }
   if (!res.ok) throw new Error(json.pesan || `Permintaan siswa gagal (${res.status})`);
   return json.data;
